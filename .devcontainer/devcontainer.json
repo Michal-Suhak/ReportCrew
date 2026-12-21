@@ -1,0 +1,25 @@
+{
+  "name": "ReportCrew",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/reportcrew",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
+    "ghcr.io/va-h/devcontainers-features/uv:1": {}
+  },
+  "forwardPorts": [8000, 5173, 5432],
+  "portsAttributes": {
+    "8000": { "label": "FastAPI" },
+    "5173": { "label": "Frontend" },
+    "5432": { "label": "Postgres", "onAutoForward": "silent" }
+  },
+  "secrets": {
+    "GOOGLE_API_KEY": { "description": "Gemini API key from aistudio.google.com" }
+  },
+  "postCreateCommand": "cd backend && uv sync && cd ../mcp_server && uv sync && cd ../frontend && npm install",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python", "charliermarsh.ruff", "dbaeumer.vscode-eslint"]
+    }
+  }
+}

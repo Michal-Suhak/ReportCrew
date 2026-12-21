@@ -1,0 +1,25 @@
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/python:3.12
+    volumes:
+      - ..:/workspaces/reportcrew:cached
+    command: sleep infinity
+    environment:
+      DATABASE_URL: postgresql://reportcrew:reportcrew@db:5432/reportcrew
+      GOOGLE_API_KEY: ${GOOGLE_API_KEY:-}
+    depends_on:
+      - db
+
+  db:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: reportcrew
+      POSTGRES_PASSWORD: reportcrew
+      POSTGRES_DB: reportcrew
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+volumes:
+  pgdata:
