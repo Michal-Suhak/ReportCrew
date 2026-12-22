@@ -1,12 +1,19 @@
 """FastAPI: REST API + streaming SSE."""
 
-import asyncio
 import json
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
+
+from app import llm
+from app.prompts import load_prompt
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_PROMPT = load_prompt("chat_system")
 
 app = FastAPI(title="ReportCrew API")
 
@@ -19,7 +26,7 @@ app.add_middleware(
 
 
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=4000)
 
 
 @app.get("/api/health")
@@ -29,12 +36,22 @@ def health() -> dict[str, str]:
 
 @app.post("/api/chat")
 async def chat(req: ChatRequest) -> EventSourceResponse:
-    """Stub: streams an echo of the message. Target: LangGraph graph events."""
+    """
+    Stream the model answer as SSE events.
+
+    Events: ``token`` ({"text": ...}) for each chunk, then ``done``, or ``error``
+    ({"message": ...}) if the model call fails.
+    """
 
     async def events():
-        for word in f"Echo: {req.message}".split():
-            yield {"event": "token", "data": json.dumps({"text": word + " "})}
-            await asyncio.sleep(0.05)
+        try:
+            async for text in llm.stream(req.message, system=SYSTEM_PROMPT):
+                yield {"event": "token", "data": json.dumps({"text": text})}
+        except Exception:
+            logger.exception("LLM stream failed")
+            message = "The model is unavailable right now. Please try again."
+            yield {"event": "error", "data": json.dumps({"message": message})}
+            return
         yield {"event": "done", "data": "{}"}
 
     return EventSourceResponse(events())
