@@ -16,7 +16,7 @@ Multi-agent analyst for annual reports of GPW companies, answering with source c
 - `frontend/src/sse.ts` – SSE client over `fetch` (POST)
 - `evals/` – test questions and LLM-as-judge
 - `data/` – public report PDFs (not committed)
-- `.devcontainer/` – Codespaces: app + Postgres with pgvector
+- `.devcontainer/` – Codespaces: app + Postgres with pgvector; local DB only: `docker compose -f .devcontainer/docker-compose.yml up -d db` (port 5433)
 - `.github/workflows/ci.yml` – CI
 
 Subfolder rules: `backend/CLAUDE.md`, `frontend/CLAUDE.md`.

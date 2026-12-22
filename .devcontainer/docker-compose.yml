@@ -13,6 +13,9 @@ services:
   db:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
+    # Exposed for running the backend on the host (5432 is often taken by a system Postgres).
+    ports:
+      - "127.0.0.1:5433:5432"
     environment:
       POSTGRES_USER: reportcrew
       POSTGRES_PASSWORD: reportcrew

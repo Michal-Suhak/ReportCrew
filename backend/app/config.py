@@ -14,7 +14,7 @@ load_dotenv(ENV_FILE)
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ENV_FILE, extra="ignore")
 
-    database_url: str = "postgresql://reportcrew:reportcrew@localhost:5432/reportcrew"
+    database_url: str = "postgresql://reportcrew:reportcrew@localhost:5433/reportcrew"
     # "<provider>:<model>", e.g. "openai:gpt-5-mini" (needs langchain-openai installed).
     chat_model: str = "google_genai:gemini-3.5-flash-lite"
     embedding_model: str = "google_genai:gemini-embedding-2"
