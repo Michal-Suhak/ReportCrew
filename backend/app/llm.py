@@ -1,8 +1,8 @@
 """
-Provider-agnostic LLM layer: plain answer, streaming, structured output, tool calling.
+Provider-agnostic LLM layer: answers, streaming, structured output, tools, embeddings.
 
 The rest of the app imports only from this module. The provider is picked by
-``settings.chat_model`` ("<provider>:<model>"), so switching from Gemini to e.g.
+``settings.chat_model`` and ``settings.embedding_model`` ("<provider>:<model>"), so switching from Gemini to e.g.
 OpenAI means changing that string and installing the matching langchain package.
 Retries on rate limits and transient errors are handled by the provider client.
 """
@@ -11,6 +11,8 @@ from collections.abc import AsyncIterator, Callable
 from functools import lru_cache
 
 from langchain.chat_models import init_chat_model
+from langchain.embeddings import init_embeddings
+from langchain_core.embeddings import Embeddings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_core.tools import BaseTool, tool
@@ -20,10 +22,20 @@ from app.config import settings
 
 MAX_TOOL_STEPS = 5
 
+# Name of the "output vector size" argument, per embedding provider.
+_DIM_ARG = {"google_genai": "output_dimensionality", "openai": "dimensions"}
+
 
 @lru_cache
 def get_model() -> BaseChatModel:
     return init_chat_model(settings.chat_model, max_retries=settings.llm_max_retries)
+
+
+@lru_cache
+def get_embeddings() -> Embeddings:
+    provider = settings.embedding_model.split(":", 1)[0]
+    kwargs = {_DIM_ARG[provider]: settings.embedding_dim} if provider in _DIM_ARG else {}
+    return init_embeddings(settings.embedding_model, **kwargs)
 
 
 def _messages(prompt: str, system: str | None) -> list[BaseMessage]:
@@ -77,3 +89,14 @@ async def generate_with_tools(
             msgs.append(await by_name[call["name"]].ainvoke(call))
 
     raise RuntimeError(f"No final answer after {MAX_TOOL_STEPS} tool steps")
+
+
+async def embed_documents(texts: list[str]) -> list[list[float]]:
+    """Embed document chunks for storage."""
+    prefix = settings.embedding_document_prefix
+    return await get_embeddings().aembed_documents([prefix + t for t in texts])
+
+
+async def embed_query(text: str) -> list[float]:
+    """Embed a search query."""
+    return await get_embeddings().aembed_query(settings.embedding_query_prefix + text)

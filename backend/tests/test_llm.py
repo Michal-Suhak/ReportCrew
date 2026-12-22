@@ -1,11 +1,26 @@
 import asyncio
 
 import pytest
+from langchain_core.embeddings import Embeddings
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage, ToolMessage
 from pydantic import BaseModel
 
 from app import llm
+
+
+class FakeEmbeddings(Embeddings):
+    """Embeds a text as [length, number of words] and records what it got."""
+
+    def __init__(self):
+        self.seen: list[str] = []
+
+    def embed_documents(self, texts):
+        return [self.embed_query(t) for t in texts]
+
+    def embed_query(self, text):
+        self.seen.append(text)
+        return [float(len(text)), float(len(text.split()))]
 
 
 class FakeModel(GenericFakeChatModel):
@@ -100,3 +115,37 @@ def test_generate_with_tools_stops_after_max_steps(monkeypatch):
     use_fake(monkeypatch, *[loop_call] * llm.MAX_TOOL_STEPS)
     with pytest.raises(RuntimeError):
         run(llm.generate_with_tools("loop", [noop]))
+
+
+@pytest.mark.parametrize(
+    ("model", "expected_kwargs"),
+    [
+        ("google_genai:gemini-embedding-2", {"output_dimensionality": 768}),
+        ("openai:text-embedding-3-small", {"dimensions": 768}),
+        # Local models have a fixed size, so nothing is passed.
+        ("huggingface:intfloat/multilingual-e5-base", {}),
+    ],
+)
+def test_embeddings_pass_vector_size_per_provider(monkeypatch, model, expected_kwargs):
+    monkeypatch.setattr(llm.settings, "embedding_model", model)
+    monkeypatch.setattr(llm.settings, "embedding_dim", 768)
+    monkeypatch.setattr(llm, "init_embeddings", lambda model, **kw: (model, kw))
+    llm.get_embeddings.cache_clear()
+    try:
+        assert llm.get_embeddings() == (model, expected_kwargs)
+    finally:
+        llm.get_embeddings.cache_clear()
+
+
+def test_embed_adds_query_and_document_prefixes(monkeypatch):
+    fake = FakeEmbeddings()
+    monkeypatch.setattr(llm, "get_embeddings", lambda: fake)
+    monkeypatch.setattr(llm.settings, "embedding_document_prefix", "passage: ")
+    monkeypatch.setattr(llm.settings, "embedding_query_prefix", "query: ")
+
+    docs = asyncio.run(llm.embed_documents(["revenue", "profit"]))
+    query = asyncio.run(llm.embed_query("revenue"))
+
+    assert fake.seen == ["passage: revenue", "passage: profit", "query: revenue"]
+    assert docs == [[16.0, 2.0], [15.0, 2.0]]
+    assert query == [14.0, 2.0]

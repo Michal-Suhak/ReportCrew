@@ -21,7 +21,21 @@ data/            # public PDF reports (not committed)
 
 ## Running
 
-In a Codespace (with the `GOOGLE_API_KEY` secret set in GitHub):
+Locally, start Postgres with pgvector (port 5433). In a Codespace it is already running:
+
+```bash
+docker compose -f .devcontainer/docker-compose.yml up -d db
+```
+
+Create the tables and load the reports from `data/`. Embeddings are computed locally with `intfloat/multilingual-e5-base` (CPU, ~1 GB model downloaded on first run, roughly 15–20 min for ~2500 chunks on a laptop):
+
+```bash
+cd backend
+uv run alembic upgrade head
+uv run python -m app.rag.ingest
+```
+
+Then start the app (in a Codespace the `GOOGLE_API_KEY` secret must be set in GitHub; locally it goes in `.env`):
 
 ```bash
 cd backend && uv run uvicorn app.main:app --reload --port 8000
@@ -46,3 +60,5 @@ To switch, e.g. to OpenAI:
 3. Set the model: change `chat_model` in `backend/app/config.py` or set `CHAT_MODEL=openai:<model>` in `.env`.
 
 No other code changes are needed.
+
+Embeddings work the same way through `init_embeddings` and `embedding_model` (default: local `huggingface:intfloat/multilingual-e5-base`). An API model such as `google_genai:gemini-embedding-2` also works, but the Gemini free tier allows only 1000 embedded chunks a day. Changing `embedding_dim` needs a migration and re-ingesting the documents.

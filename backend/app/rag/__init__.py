@@ -1,4 +1,1 @@
-"""RAG: PDF ingest, chunking, Gemini embeddings, pgvector read/write.
-
-TODO (week 2).
-"""
+"""RAG: PDF text extraction, chunking, embeddings and pgvector storage."""
