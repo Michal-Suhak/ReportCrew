@@ -1,4 +1,79 @@
-"""Gemini client: retry with backoff on 429, response cache in dev.
-
-TODO (week 1): model call, structured output, tool calling.
 """
+Provider-agnostic LLM layer: plain answer, streaming, structured output, tool calling.
+
+The rest of the app imports only from this module. The provider is picked by
+``settings.chat_model`` ("<provider>:<model>"), so switching from Gemini to e.g.
+OpenAI means changing that string and installing the matching langchain package.
+Retries on rate limits and transient errors are handled by the provider client.
+"""
+
+from collections.abc import AsyncIterator, Callable
+from functools import lru_cache
+
+from langchain.chat_models import init_chat_model
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
+from langchain_core.tools import BaseTool, tool
+from pydantic import BaseModel
+
+from app.config import settings
+
+MAX_TOOL_STEPS = 5
+
+
+@lru_cache
+def get_model() -> BaseChatModel:
+    return init_chat_model(settings.chat_model, max_retries=settings.llm_max_retries)
+
+
+def _messages(prompt: str, system: str | None) -> list[BaseMessage]:
+    msgs: list[BaseMessage] = [SystemMessage(system)] if system else []
+    msgs.append(HumanMessage(prompt))
+    return msgs
+
+
+async def generate(prompt: str, system: str | None = None) -> str:
+    """Single, non-streaming answer."""
+    resp = await get_model().ainvoke(_messages(prompt, system))
+    return resp.text
+
+
+async def stream(prompt: str, system: str | None = None) -> AsyncIterator[str]:
+    """Yield text chunks as they arrive."""
+    async for chunk in get_model().astream(_messages(prompt, system)):
+        if chunk.text:
+            yield chunk.text
+
+
+async def generate_structured[T: BaseModel](
+    prompt: str, schema: type[T], system: str | None = None
+) -> T:
+    """Answer parsed into a Pydantic model."""
+    model = get_model().with_structured_output(schema)
+    return await model.ainvoke(_messages(prompt, system))  # type: ignore[return-value]
+
+
+async def generate_with_tools(
+    prompt: str, tools: list[Callable | BaseTool], system: str | None = None
+) -> str:
+    """
+    Answer using Python functions as tools.
+
+    The model gets tool schemas built from signatures and docstrings. Each tool
+    call it requests is executed here and the result is sent back, until the
+    model returns a final answer or MAX_TOOL_STEPS is reached.
+    """
+    lc_tools = [t if isinstance(t, BaseTool) else tool(t) for t in tools]
+    by_name = {t.name: t for t in lc_tools}
+    model = get_model().bind_tools(lc_tools)
+    msgs = _messages(prompt, system)
+
+    for _ in range(MAX_TOOL_STEPS):
+        resp = await model.ainvoke(msgs)
+        msgs.append(resp)
+        if not resp.tool_calls:
+            return resp.text
+        for call in resp.tool_calls:
+            msgs.append(await by_name[call["name"]].ainvoke(call))
+
+    raise RuntimeError(f"No final answer after {MAX_TOOL_STEPS} tool steps")

@@ -34,3 +34,15 @@ cd frontend && npm run dev
 ```bash
 cd backend && uv run pytest
 ```
+
+## Switching the LLM provider
+
+All model calls go through `backend/app/llm.py`, which uses LangChain's `init_chat_model`. The provider is set by a single `"<provider>:<model>"` string (default: `google_genai:gemini-3.5-flash-lite`).
+
+To switch, e.g. to OpenAI:
+
+1. Install the provider package: `cd backend && uv add langchain-openai`.
+2. Add the provider's API key to `.env`, e.g. `OPENAI_API_KEY=...`.
+3. Set the model: change `chat_model` in `backend/app/config.py` or set `CHAT_MODEL=openai:<model>` in `.env`.
+
+No other code changes are needed.

@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/uv.lock)",
+      "Read(**/package-lock.json)",
+      "Read(**/tsconfig.tsbuildinfo)",
+      "Read(./data/**/*.pdf)",
+      "Read(**/node_modules/**)",
+      "Read(**/.venv/**)"
+    ]
+  }
+}
