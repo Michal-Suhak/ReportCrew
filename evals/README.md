@@ -22,4 +22,4 @@ A question is a hit at k if one of the top-k retrieved chunks comes from an expe
 
 | Run | Setup | hit@1 | hit@3 | hit@6 | hit@20 | hit@30 | MRR |
 |---|---|---|---|---|---|---|---|
-| `baseline` | vector search only (multilingual-e5-base, 768 dims) | 44% | 67% | 89% | 94% | 100% | 0.60 |
+| `baseline` | vector search only (multilingual-e5-base, 768 dims) | 50% | 72% | 89% | 94% | 100% | 0.64 |
