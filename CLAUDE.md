@@ -4,7 +4,7 @@ Multi-agent analyst for annual reports of GPW companies, answering with source c
 
 ## Repo map
 
-- `backend/app/main.py` – FastAPI app, `/api/chat` SSE endpoint
+- `backend/app/main.py` – FastAPI app, `/api/chat` SSE endpoint (retrieves sources, streams a cited answer)
 - `backend/app/llm.py` – all LLM calls (provider-agnostic, LangChain `init_chat_model`)
 - `backend/app/config.py` – settings (`.env`, model names, DB URL)
 - `backend/app/prompts/` – prompts as `<name>.md`, loaded with `load_prompt("<name>")`
@@ -12,7 +12,7 @@ Multi-agent analyst for annual reports of GPW companies, answering with source c
 - `backend/app/models.py` – SQLAlchemy tables (`documents`, `chunks` with pgvector embeddings)
 - `backend/app/db.py` – async engine and `SessionLocal`
 - `backend/migrations/` – Alembic migrations (`alembic.ini` in `backend/`)
-- `backend/app/rag/` – PDF text (`pdf.py`), chunking per page (`chunking.py`), DB read/write (`store.py`), ingest CLI: `uv run python -m app.rag.ingest` (`ingest.py`)
+- `backend/app/rag/` – PDF text (`pdf.py`), chunking per page (`chunking.py`), DB read/write and vector search (`store.py`), question → sources → prompt (`retrieval.py`), ingest CLI: `uv run python -m app.rag.ingest` (`ingest.py`)
 - `backend/tests/` – pytest, model mocked (no network)
 - `mcp_server/server.py` – FastMCP server with SQL tools for the data agent – stub
 - `frontend/src/App.tsx` – React chat UI (streams answers from `/api/chat`)

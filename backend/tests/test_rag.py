@@ -2,6 +2,8 @@ from itertools import pairwise
 
 from app.rag.chunking import MIN_CHUNK_CHARS, chunk_pages, split_text
 from app.rag.pdf import clean_text
+from app.rag.retrieval import build_prompt
+from app.rag.store import SearchHit
 
 
 def test_clean_text_collapses_layout_whitespace():
@@ -36,3 +38,19 @@ def test_chunks_keep_page_numbers_and_skip_tiny_pages():
 
     assert [c.page for c in chunks] == [1, 3]
     assert all(len(c.text) >= MIN_CHUNK_CHARS for c in chunks)
+
+
+def test_build_prompt_numbers_sources():
+    hits = [
+        SearchHit("a.pdf", 3, "Revenue was PLN 10 m.", 0.1),
+        SearchHit("b.pdf", 7, "Net profit was PLN 2 m.", 0.2),
+    ]
+    prompt = build_prompt("What was the revenue?", hits)
+
+    assert "[1] a.pdf, page 3\nRevenue was PLN 10 m." in prompt
+    assert "[2] b.pdf, page 7\nNet profit was PLN 2 m." in prompt
+    assert prompt.endswith("Question: What was the revenue?")
+
+
+def test_build_prompt_without_sources():
+    assert "No sources found." in build_prompt("Anything?", [])

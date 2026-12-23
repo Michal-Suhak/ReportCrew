@@ -1,6 +1,7 @@
 """Reading and writing documents and their chunks."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +9,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Chunk as ChunkRow
 from app.models import Document
 from app.rag.chunking import Chunk
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    filename: str
+    page: int
+    content: str
+    distance: float
+
+
+async def search_chunks(
+    session: AsyncSession, embedding: Sequence[float], limit: int
+) -> list[SearchHit]:
+    """Return the chunks closest to ``embedding`` by cosine distance, nearest first."""
+    distance = ChunkRow.embedding.cosine_distance(embedding)
+    rows = await session.execute(
+        select(Document.filename, ChunkRow.page, ChunkRow.content, distance)
+        .join(Document)
+        .order_by(distance)
+        .limit(limit)
+    )
+    return [SearchHit(*row) for row in rows]
 
 
 async def document_hash(session: AsyncSession, filename: str) -> str | None:

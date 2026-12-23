@@ -1,11 +1,26 @@
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app import main
 from app.main import app
+from app.rag.store import SearchHit
 
 client = TestClient(app)
+
+HITS = [
+    SearchHit("pkobp_2024.pdf", 36, "Net profit amounted to PLN 9,304 million.", 0.1),
+    SearchHit("pkobp_2024.pdf", 37, "Total income amounted to PLN 28,765 million.", 0.2),
+]
+
+
+@pytest.fixture(autouse=True)
+def fake_retrieve(monkeypatch):
+    async def retrieve(question):
+        return HITS
+
+    monkeypatch.setattr(main, "retrieve", retrieve)
 
 
 def parse_sse(body: str) -> list[tuple[str, dict]]:
@@ -28,20 +43,32 @@ def test_health():
     assert resp.json() == {"status": "ok"}
 
 
-def test_chat_streams_model_tokens(monkeypatch):
+def test_chat_sends_sources_then_streams_answer(monkeypatch):
+    prompts = []
+
     async def fake_stream(prompt, system=None):
-        assert prompt == "hej"
+        prompts.append(prompt)
         assert system
-        for chunk in ["Cześć", "!"]:
+        for chunk in ["9 304 mln PLN", " [1]"]:
             yield chunk
 
     monkeypatch.setattr(main.llm, "stream", fake_stream)
 
-    assert post_chat("hej") == [
-        ("token", {"text": "Cześć"}),
-        ("token", {"text": "!"}),
+    assert post_chat("Zysk netto PKO BP?") == [
+        (
+            "sources",
+            [
+                {"id": 1, "filename": "pkobp_2024.pdf", "page": 36, "text": HITS[0].content},
+                {"id": 2, "filename": "pkobp_2024.pdf", "page": 37, "text": HITS[1].content},
+            ],
+        ),
+        ("token", {"text": "9 304 mln PLN"}),
+        ("token", {"text": " [1]"}),
         ("done", {}),
     ]
+    # The model sees the numbered sources and the question.
+    assert "[1] pkobp_2024.pdf, page 36" in prompts[0]
+    assert "Zysk netto PKO BP?" in prompts[0]
 
 
 def test_chat_sends_error_event_when_model_fails(monkeypatch):
@@ -52,9 +79,20 @@ def test_chat_sends_error_event_when_model_fails(monkeypatch):
     monkeypatch.setattr(main.llm, "stream", failing_stream)
 
     events = post_chat("hej")
-    assert events[0] == ("token", {"text": "partial"})
+    assert events[1] == ("token", {"text": "partial"})
     assert events[-1][0] == "error"
     assert "503" not in events[-1][1]["message"]
+
+
+def test_chat_sends_error_event_when_retrieval_fails(monkeypatch):
+    async def failing_retrieve(question):
+        raise ConnectionError("database is down")
+
+    monkeypatch.setattr(main, "retrieve", failing_retrieve)
+
+    events = post_chat("hej")
+    assert [name for name, _ in events] == ["error"]
+    assert "database" not in events[0][1]["message"]
 
 
 def test_chat_rejects_empty_message():

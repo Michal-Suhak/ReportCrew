@@ -1,7 +1,10 @@
 """FastAPI: REST API + streaming SSE."""
 
+import asyncio
 import json
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,12 +13,21 @@ from sse_starlette.sse import EventSourceResponse
 
 from app import llm
 from app.prompts import load_prompt
+from app.rag.retrieval import build_prompt, retrieve
 
 logger = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = load_prompt("chat_system")
 
-app = FastAPI(title="ReportCrew API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # A local embedding model takes seconds to load; do it at startup, not on the first question.
+    await asyncio.to_thread(llm.get_embeddings)
+    yield
+
+
+app = FastAPI(title="ReportCrew API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -37,19 +49,28 @@ def health() -> dict[str, str]:
 @app.post("/api/chat")
 async def chat(req: ChatRequest) -> EventSourceResponse:
     """
-    Stream the model answer as SSE events.
+    Answer from the reports, streamed as SSE events.
 
-    Events: ``token`` ({"text": ...}) for each chunk, then ``done``, or ``error``
-    ({"message": ...}) if the model call fails.
+    Events: ``sources`` (list of {"id", "filename", "page", "text"}; answers cite them as
+    [id]), then ``token`` ({"text": ...}) for each chunk, then ``done``. If retrieval or the
+    model fails: ``error`` ({"message": ...}).
     """
 
     async def events():
         try:
-            async for text in llm.stream(req.message, system=SYSTEM_PROMPT):
+            hits = await retrieve(req.message)
+            sources = [
+                {"id": i, "filename": h.filename, "page": h.page, "text": h.content}
+                for i, h in enumerate(hits, 1)
+            ]
+            yield {"event": "sources", "data": json.dumps(sources)}
+
+            prompt = build_prompt(req.message, hits)
+            async for text in llm.stream(prompt, system=SYSTEM_PROMPT):
                 yield {"event": "token", "data": json.dumps({"text": text})}
         except Exception:
-            logger.exception("LLM stream failed")
-            message = "The model is unavailable right now. Please try again."
+            logger.exception("Chat answer failed")
+            message = "Could not answer right now. Please try again."
             yield {"event": "error", "data": json.dumps({"message": message})}
             return
         yield {"event": "done", "data": "{}"}
