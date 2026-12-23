@@ -16,7 +16,7 @@ Multi-agent analyst for annual reports of GPW companies, answering with source c
 - `backend/tests/` – pytest, model mocked (no network)
 - `mcp_server/server.py` – FastMCP server with SQL tools for the data agent – stub
 - `frontend/src/` – React UI: `api/` (SSE client, typed `/api/chat` events), `hooks/useChat/` (chat state), `components/chat/` (messages, answer with clickable citations, source list), `lib/citations/` (citation parsing)
-- `evals/` – test questions with expected pages (`questions.jsonl`), saved runs (`results/`); retrieval eval: `uv run python -m app.evals.retrieval` (`backend/app/evals/`)
+- `evals/` – test questions with expected pages (`questions.jsonl`), reviewed candidates (`candidates.jsonl`), saved runs (`results/`); retrieval eval: `uv run python -m app.evals.retrieval`, candidate generator: `uv run python -m app.evals.generate` (`backend/app/evals/`)
 - `data/` – public report PDFs (not committed)
 - `.devcontainer/` – Codespaces: app + Postgres with pgvector; local DB only: `docker compose -f .devcontainer/docker-compose.yml up -d db` (port 5433)
 - `.github/workflows/ci.yml` – CI
