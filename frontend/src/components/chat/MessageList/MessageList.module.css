@@ -1,0 +1,12 @@
+.message {
+  margin: 1em 0;
+  white-space: pre-wrap;
+}
+
+.user {
+  font-weight: 600;
+}
+
+.error {
+  color: crimson;
+}

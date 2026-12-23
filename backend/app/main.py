@@ -6,12 +6,14 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from app import llm
+from app.config import settings
 from app.prompts import load_prompt
 from app.rag.retrieval import build_prompt, retrieve
 
@@ -44,6 +46,19 @@ class ChatRequest(BaseModel):
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/documents/{filename}")
+def document(filename: str) -> FileResponse:
+    """Serve a report PDF inline, so the browser can open it at a page (``#page=N``)."""
+    data_dir = settings.data_dir.resolve()
+    path = (data_dir / filename).resolve()
+    # Only plain PDF names inside data/; rejects "../" and other paths.
+    if path.parent != data_dir or path.suffix.lower() != ".pdf" or not path.is_file():
+        raise HTTPException(status_code=404, detail="Document not found")
+    return FileResponse(
+        path, media_type="application/pdf", filename=path.name, content_disposition_type="inline"
+    )
 
 
 @app.post("/api/chat")

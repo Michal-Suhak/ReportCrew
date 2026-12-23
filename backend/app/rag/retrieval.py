@@ -21,4 +21,6 @@ def build_prompt(question: str, hits: list[SearchHit]) -> str:
     sources = "\n\n".join(
         f"[{i}] {hit.filename}, page {hit.page}\n{hit.content}" for i, hit in enumerate(hits, 1)
     )
-    return load_prompt("chat_user").format(sources=sources or "No sources found.", question=question)
+    return load_prompt("chat_user").format(
+        sources=sources or "No sources found.", question=question
+    )

@@ -1,0 +1,15 @@
+.citation {
+  font: inherit;
+  font-size: 0.75em;
+  vertical-align: super;
+  padding: 0 0.35em;
+  margin: 0 0.1em;
+  border: 1px solid #888;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.active {
+  background: #ddd;
+}

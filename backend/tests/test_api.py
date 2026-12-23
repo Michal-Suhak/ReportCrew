@@ -98,3 +98,28 @@ def test_chat_sends_error_event_when_retrieval_fails(monkeypatch):
 def test_chat_rejects_empty_message():
     resp = client.post("/api/chat", json={"message": ""})
     assert resp.status_code == 422
+
+
+@pytest.fixture
+def data_dir(tmp_path, monkeypatch):
+    (tmp_path / "report.pdf").write_bytes(b"%PDF-1.7 test")
+    (tmp_path / "notes.txt").write_text("not a pdf")
+    (tmp_path.parent / "secret.pdf").write_bytes(b"%PDF outside data dir")
+    monkeypatch.setattr(main.settings, "data_dir", tmp_path)
+    return tmp_path
+
+
+def test_document_is_served_inline(data_dir):
+    resp = client.get("/api/documents/report.pdf")
+
+    assert resp.status_code == 200
+    assert resp.content == b"%PDF-1.7 test"
+    assert resp.headers["content-type"] == "application/pdf"
+    assert resp.headers["content-disposition"].startswith("inline")
+
+
+@pytest.mark.parametrize(
+    "filename", ["missing.pdf", "notes.txt", "..%2Fsecret.pdf", "%2E%2E%2Fsecret.pdf"]
+)
+def test_document_outside_data_dir_or_not_pdf_is_404(data_dir, filename):
+    assert client.get(f"/api/documents/{filename}").status_code == 404
