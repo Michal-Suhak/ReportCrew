@@ -1,0 +1,102 @@
+{
+  "summary": {
+    "hit@1": 0.4444444444444444,
+    "hit@3": 0.6666666666666666,
+    "hit@6": 0.8888888888888888,
+    "hit@20": 0.9444444444444444,
+    "hit@30": 1.0,
+    "mrr": 0.6031746031746033
+  },
+  "questions": [
+    {
+      "id": "pko-net-profit",
+      "question": "Jaki był zysk netto Grupy PKO BP w 2024 roku?",
+      "rank": 1
+    },
+    {
+      "id": "pko-tcr",
+      "question": "What was PKO Bank Polski's total capital ratio at the end of 2024?",
+      "rank": 1
+    },
+    {
+      "id": "pko-customers",
+      "question": "Ilu klientów miał PKO Bank Polski na koniec 2024 roku?",
+      "rank": 4
+    },
+    {
+      "id": "cdp-cyberpunk-sales-2024",
+      "question": "How many copies of Cyberpunk 2077 had been sold by the end of 2024?",
+      "rank": 1
+    },
+    {
+      "id": "cdp-phantom-liberty-sales",
+      "question": "Ile egzemplarzy dodatku Phantom Liberty sprzedano do końca 2024 roku?",
+      "rank": 3
+    },
+    {
+      "id": "cdp-cyberpunk-25m",
+      "question": "When did sales of Cyberpunk 2077 top 25 million copies?",
+      "rank": 1
+    },
+    {
+      "id": "cdp-red-net-profit",
+      "question": "Jaki zysk netto osiągnął segment CD PROJEKT RED w 2024 roku?",
+      "rank": 2
+    },
+    {
+      "id": "kghm-profit",
+      "question": "What was KGHM Polska Miedź's profit for 2024 in its separate financial statements?",
+      "rank": 3
+    },
+    {
+      "id": "kghm-extraction-tax",
+      "question": "Ile wyniósł podatek od wydobycia niektórych kopalin w KGHM w 2024 roku?",
+      "rank": 1
+    },
+    {
+      "id": "kghm-dividend",
+      "question": "What dividend per share did KGHM pay in 2024 from its 2023 profit?",
+      "rank": 1
+    },
+    {
+      "id": "cdp-revenue-2023",
+      "question": "Jakie przychody ze sprzedaży osiągnęła Grupa CD PROJEKT w 2023 roku?",
+      "rank": 21
+    },
+    {
+      "id": "cdp-revenue-2024",
+      "question": "What were the CD PROJEKT Group's sales revenues in 2024?",
+      "rank": 7
+    },
+    {
+      "id": "pko-cet1",
+      "question": "What was PKO's CET1 ratio at the end of 2024?",
+      "rank": 4
+    },
+    {
+      "id": "pko-roe",
+      "question": "Jaki był zwrot z kapitału (ROE) PKO BP w 2024 roku?",
+      "rank": 4
+    },
+    {
+      "id": "pko-employees",
+      "question": "Ile etatów miał PKO Bank Polski w 2024 roku?",
+      "rank": 4
+    },
+    {
+      "id": "kghm-c1-cost",
+      "question": "What was KGHM's C1 cash cost of copper production in 2024?",
+      "rank": 1
+    },
+    {
+      "id": "kghm-sierra-gorda-loans",
+      "question": "Co KGHM zrobił w grudniu 2024 z pożyczkami dla Sierra Gorda?",
+      "rank": 2
+    },
+    {
+      "id": "cdp-witcher4-codename",
+      "question": "Jaka była nazwa kodowa Wiedźmina 4?",
+      "rank": 1
+    }
+  ]
+}
