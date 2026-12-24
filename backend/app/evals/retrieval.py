@@ -10,6 +10,11 @@ Usage (from ``backend/``)::
 
     uv run python -m app.evals.retrieval                    # print results
     uv run python -m app.evals.retrieval --save baseline    # also save evals/results/baseline.json
+    uv run python -m app.evals.retrieval --no-filter        # search all reports
+
+By default each question first goes through the company/year filter (one model call per
+question, spaced out for the free-tier rate limit). A failed model call stops the eval
+instead of silently searching without the filter.
 """
 
 import argparse
@@ -18,15 +23,17 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from app import llm
 from app.config import ROOT_DIR
 from app.db import engine
-from app.rag.retrieval import TOP_K, retrieve
+from app.rag.retrieval import TOP_K, ReportFilter, extract_filter, search
 from app.rag.store import SearchHit
 
 QUESTIONS_FILE = ROOT_DIR / "evals" / "questions.jsonl"
 RESULTS_DIR = ROOT_DIR / "evals" / "results"
 CUTOFFS = (1, 3, TOP_K, 20, 30)
 CANDIDATES = max(CUTOFFS)
+SECONDS_BETWEEN_CALLS = 4
 
 
 @dataclass(frozen=True)
@@ -34,6 +41,8 @@ class QuestionResult:
     id: str
     question: str
     rank: int | None  # 1-based position of the first relevant chunk, None if not in top k
+    companies: list[str] | None = None  # filter read from the question; None: not used
+    years: list[int] | None = None
 
 
 def load_questions(path: Path = QUESTIONS_FILE) -> list[dict]:
@@ -60,12 +69,24 @@ def summarize(results: list[QuestionResult]) -> dict[str, float]:
     return summary
 
 
-async def run() -> list[QuestionResult]:
+async def run(use_filter: bool) -> list[QuestionResult]:
     results = []
-    for q in load_questions():
-        hits = await retrieve(q["question"], k=CANDIDATES)
+    for i, q in enumerate(load_questions()):
+        report_filter = ReportFilter()
+        if use_filter:
+            if i:
+                await asyncio.sleep(SECONDS_BETWEEN_CALLS)
+            report_filter = await extract_filter(q["question"])
+        vector = await llm.embed_query(q["question"])
+        hits = await search(vector, report_filter, CANDIDATES)
         results.append(
-            QuestionResult(q["id"], q["question"], first_relevant_rank(hits, q["expected"]))
+            QuestionResult(
+                q["id"],
+                q["question"],
+                first_relevant_rank(hits, q["expected"]),
+                report_filter.companies if use_filter else None,
+                report_filter.years if use_filter else None,
+            )
         )
     await engine.dispose()
     return results
@@ -74,11 +95,13 @@ async def run() -> list[QuestionResult]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--save", metavar="NAME", help="save results to evals/results/NAME.json")
+    parser.add_argument("--no-filter", action="store_true", help="search all reports")
     args = parser.parse_args()
 
-    results = asyncio.run(run())
+    results = asyncio.run(run(use_filter=not args.no_filter))
     for r in results:
-        print(f"{'miss' if r.rank is None else f'#{r.rank}':>5}  {r.id}")
+        found = "" if r.companies is None else f"  {r.companies} {r.years}"
+        print(f"{'miss' if r.rank is None else f'#{r.rank}':>5}  {r.id}{found}", flush=True)
     summary = summarize(results)
     print(
         "  ".join(

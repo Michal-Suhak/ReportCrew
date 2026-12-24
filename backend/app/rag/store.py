@@ -1,9 +1,9 @@
 """Reading and writing documents and their chunks."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Chunk as ChunkRow
@@ -23,16 +23,30 @@ class SearchHit:
 
 
 async def search_chunks(
-    session: AsyncSession, embedding: Sequence[float], limit: int
+    session: AsyncSession,
+    embedding: Sequence[float],
+    limit: int,
+    document_ids: Collection[int] | None = None,
 ) -> list[SearchHit]:
-    """Return the chunks closest to ``embedding`` by cosine distance, nearest first."""
+    """
+    Return the chunks closest to ``embedding`` by cosine distance, nearest first.
+
+    With ``document_ids``, only chunks of those documents are searched.
+    """
     distance = ChunkRow.embedding.cosine_distance(embedding)
-    rows = await session.execute(
+    query = (
         select(Document, ChunkRow.page, ChunkRow.section, ChunkRow.content, distance)
         .join(Document)
         .order_by(distance)
         .limit(limit)
     )
+    if document_ids is not None:
+        query = query.where(ChunkRow.document_id.in_(document_ids))
+        # The HNSW index returns the ef_search (default 40) nearest chunks and the filter
+        # runs on those, so a filter can leave fewer than ``limit``. Iterative scan keeps
+        # reading the index until enough chunks pass (pgvector 0.8+), in exact order.
+        await session.execute(select(func.set_config("hnsw.iterative_scan", "strict_order", True)))
+    rows = await session.execute(query)
     return [
         SearchHit(
             filename=doc.filename,
@@ -44,6 +58,25 @@ async def search_chunks(
         )
         for doc, page, section, content, dist in rows
     ]
+
+
+async def companies(session: AsyncSession) -> list[str]:
+    """Names of the companies that have reports, alphabetically."""
+    return list(
+        await session.scalars(select(Document.company).distinct().order_by(Document.company))
+    )
+
+
+async def document_ids(
+    session: AsyncSession, companies: Collection[str] | None, years: Collection[int] | None
+) -> list[int]:
+    """IDs of the documents of ``companies`` for ``years``; None means any."""
+    query = select(Document.id)
+    if companies is not None:
+        query = query.where(Document.company.in_(companies))
+    if years is not None:
+        query = query.where(Document.year.in_(years))
+    return list(await session.scalars(query))
 
 
 async def document_hash(session: AsyncSession, filename: str) -> str | None:
