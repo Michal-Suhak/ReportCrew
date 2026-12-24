@@ -1,8 +1,11 @@
 """
 Database tables. Schema changes go through Alembic migrations (``backend/migrations/``).
 
-- ``documents``: one row per ingested PDF; ``sha256`` lets ingest skip unchanged files.
-- ``chunks``: page-level text fragments with their embedding, searched by cosine distance.
+- ``documents``: one row per ingested PDF with its company, year and kind (used to filter
+  and to give chunks context); ``sha256`` lets ingest skip unchanged files.
+- ``chunks``: page-level text fragments with the section they come from and their embedding,
+  searched by cosine distance. ``content`` is the plain fragment; the embedding is made from
+  the fragment with a context header (report title and section).
 """
 
 from datetime import datetime
@@ -23,6 +26,9 @@ class Document(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     filename: Mapped[str] = mapped_column(String(255), unique=True)
+    company: Mapped[str] = mapped_column(String(100))
+    year: Mapped[int]
+    kind: Mapped[str] = mapped_column(String(100))
     sha256: Mapped[str] = mapped_column(String(64))
     pages: Mapped[int]
     ingested_at: Mapped[datetime] = mapped_column(
@@ -50,6 +56,7 @@ class Chunk(Base):
         ForeignKey("documents.id", ondelete="CASCADE"), index=True
     )
     page: Mapped[int]
+    section: Mapped[str] = mapped_column(Text)
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(Vector(settings.embedding_dim))
 

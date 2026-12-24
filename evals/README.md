@@ -24,7 +24,9 @@ A question is a hit at k if one of the top-k retrieved chunks comes from an expe
 |---|---|---|---|---|---|---|---|
 | `baseline` | pypdf text, vector search only (multilingual-e5-base, 768 dims) | 43% | 62% | 74% | 88% | 93% | 0.56 |
 | `docling` | Docling Markdown (no page headers/footers, tables as Markdown), otherwise as `baseline` | 35% | 60% | 66% | 83% | 85% | 0.48 |
+| `docling-headers` | `docling` + context header in each embedded chunk (company, report kind, year, section) | 49% | 68% | 73% | 89% | 90% | 0.61 |
 
 Notes:
 
 - `docling` is worse than `baseline` overall: table chunks are cleaner, but they lost the context that page headers used to give (company, report). Long tables split into chunks without the table title or column headers. Table questions: hit@1 29% → 35%, hit@6 62% → 50%; KGHM hit@6 72% → 33%; CD Projekt 2024 hit@1 6% → 41%.
+- `docling-headers` puts the lost context back: best hit@1 and MRR so far (43% → 49%, 0.56 → 0.61 vs `baseline`), hit@6 back to the `baseline` level (73% vs 74%). Table questions hit@6 62% → 65%, CD Projekt hit@6 76% → 82%. Still weaker than `baseline`: KGHM (hit@6 72% → 50%) and the hand-written questions, mostly Polish (89% → 61%).

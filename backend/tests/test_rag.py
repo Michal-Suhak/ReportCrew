@@ -1,6 +1,9 @@
 from itertools import pairwise
 
+import pytest
+
 from app.rag.chunking import MIN_CHUNK_CHARS, chunk_pages, split_text
+from app.rag.metadata import ReportMeta, parse_filename, with_context
 from app.rag.pdf import clean_text
 from app.rag.retrieval import build_prompt
 from app.rag.store import SearchHit
@@ -50,6 +53,46 @@ def test_chunks_keep_page_numbers_and_skip_tiny_pages():
     assert all(len(c.text) >= MIN_CHUNK_CHARS for c in chunks)
 
 
+def test_chunks_keep_current_section_across_pages():
+    pages = [
+        "## Revenue\n\nSales revenue grew to PLN 985 m in 2024.",
+        "| Item | 2024 |\n|---|---|\n| Sales revenue | 985 030 |\n| Net profit | 480 |",
+        "## Risks\n\nThe main risks are currency and project delays.",
+    ]
+    chunks = chunk_pages(pages)
+
+    # A page without its own heading keeps the section from the page before.
+    assert [c.section for c in chunks] == ["Revenue", "Revenue", "Risks"]
+    assert chunks[1].text == pages[1]
+
+
+def test_section_changes_within_a_page():
+    page = "## First\n\n" + "Alpha text here. " * 40 + "\n## Second\n\n" + "Beta text. " * 60
+    chunks = chunk_pages([page], size=400, overlap=50)
+
+    assert chunks[0].section == "First"
+    assert chunks[-1].section == "Second"
+
+
+def test_with_context_prefixes_title_and_section():
+    assert with_context("KGHM financial statements 2024", "Equity", "| 2 000 |") == (
+        "KGHM financial statements 2024\nSection: Equity\n\n| 2 000 |"
+    )
+    assert with_context("", "", "plain") == "plain"
+
+
+def test_parse_filename_reads_company_year_and_kind():
+    meta = parse_filename("kghm_2024_financial_statements.pdf")
+
+    assert meta == ReportMeta("KGHM Polska Miedź", 2024, "financial statements")
+    assert meta.title == "KGHM Polska Miedź financial statements 2024"
+
+
+def test_parse_filename_rejects_unexpected_names():
+    with pytest.raises(ValueError):
+        parse_filename("report.pdf")
+
+
 def test_build_prompt_numbers_sources():
     hits = [
         SearchHit("a.pdf", 3, "Revenue was PLN 10 m.", 0.1),
@@ -60,6 +103,14 @@ def test_build_prompt_numbers_sources():
     assert "[1] a.pdf, page 3\nRevenue was PLN 10 m." in prompt
     assert "[2] b.pdf, page 7\nNet profit was PLN 2 m." in prompt
     assert prompt.endswith("Question: What was the revenue?")
+
+
+def test_build_prompt_adds_context_header_to_sources():
+    hit = SearchHit("kghm.pdf", 9, "| Total equity | 31 154 |", 0.1, "KGHM 2024", "Equity")
+
+    assert "[1] kghm.pdf, page 9\nKGHM 2024\nSection: Equity\n\n| Total equity" in build_prompt(
+        "Equity?", [hit]
+    )
 
 
 def test_build_prompt_without_sources():

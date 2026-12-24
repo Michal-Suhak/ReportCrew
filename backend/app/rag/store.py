@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models import Chunk as ChunkRow
 from app.models import Document
 from app.rag.chunking import Chunk
+from app.rag.metadata import ReportMeta
 
 
 @dataclass(frozen=True)
@@ -17,6 +18,8 @@ class SearchHit:
     page: int
     content: str
     distance: float
+    title: str = ""
+    section: str = ""
 
 
 async def search_chunks(
@@ -25,12 +28,22 @@ async def search_chunks(
     """Return the chunks closest to ``embedding`` by cosine distance, nearest first."""
     distance = ChunkRow.embedding.cosine_distance(embedding)
     rows = await session.execute(
-        select(Document.filename, ChunkRow.page, ChunkRow.content, distance)
+        select(Document, ChunkRow.page, ChunkRow.section, ChunkRow.content, distance)
         .join(Document)
         .order_by(distance)
         .limit(limit)
     )
-    return [SearchHit(*row) for row in rows]
+    return [
+        SearchHit(
+            filename=doc.filename,
+            page=page,
+            content=content,
+            distance=dist,
+            title=ReportMeta(doc.company, doc.year, doc.kind).title,
+            section=section,
+        )
+        for doc, page, section, content, dist in rows
+    ]
 
 
 async def document_hash(session: AsyncSession, filename: str) -> str | None:
@@ -41,6 +54,7 @@ async def document_hash(session: AsyncSession, filename: str) -> str | None:
 async def save_document(
     session: AsyncSession,
     filename: str,
+    meta: ReportMeta,
     sha256: str,
     pages: int,
     chunks: Sequence[Chunk],
@@ -51,10 +65,13 @@ async def save_document(
     session.add(
         Document(
             filename=filename,
+            company=meta.company,
+            year=meta.year,
+            kind=meta.kind,
             sha256=sha256,
             pages=pages,
             chunks=[
-                ChunkRow(page=c.page, content=c.text, embedding=list(e))
+                ChunkRow(page=c.page, section=c.section, content=c.text, embedding=list(e))
                 for c, e in zip(chunks, embeddings, strict=True)
             ],
         )

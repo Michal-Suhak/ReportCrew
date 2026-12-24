@@ -1,5 +1,5 @@
 """
-Ingest PDF reports: extract text, chunk, embed and store in pgvector.
+Ingest PDF reports: extract text, chunk with context headers, embed and store in pgvector.
 
 Usage (from ``backend/``)::
 
@@ -23,6 +23,7 @@ from app.config import settings
 from app.db import SessionLocal, engine
 from app.rag import store
 from app.rag.chunking import chunk_pages
+from app.rag.metadata import parse_filename, with_context
 from app.rag.pdf import extract_pages
 
 EMBED_BATCH = 50
@@ -54,11 +55,14 @@ async def ingest_file(session: AsyncSession, path: Path, force: bool) -> None:
         print(f"{path.name}: unchanged, skipped")
         return
 
+    meta = parse_filename(path.name)
     pages = extract_pages(path)
     chunks = chunk_pages(pages)
     print(f"{path.name}: {len(pages)} pages, {len(chunks)} chunks", flush=True)
-    embeddings = await embed_in_batches([c.text for c in chunks])
-    await store.save_document(session, path.name, sha256, len(pages), chunks, embeddings)
+    embeddings = await embed_in_batches(
+        [with_context(meta.title, c.section, c.text) for c in chunks]
+    )
+    await store.save_document(session, path.name, meta, sha256, len(pages), chunks, embeddings)
     print(f"{path.name}: stored")
 
 
