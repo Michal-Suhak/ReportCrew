@@ -5,13 +5,15 @@ Database tables. Schema changes go through Alembic migrations (``backend/migrati
   and to give chunks context); ``sha256`` lets ingest skip unchanged files.
 - ``chunks``: page-level text fragments with the section they come from and their embedding,
   searched by cosine distance. ``content`` is the plain fragment; the embedding is made from
-  the fragment with a context header (report title and section).
+  the fragment with a context header (report title and section). ``search_vector`` is the
+  full-text index of the section and content, computed by Postgres.
 """
 
 from datetime import datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy import Computed, DateTime, ForeignKey, Index, String, Text, func
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from app.config import settings
@@ -49,6 +51,7 @@ class Chunk(Base):
             postgresql_using="hnsw",
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        Index("chunks_search_vector_idx", "search_vector", postgresql_using="gin"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -59,5 +62,9 @@ class Chunk(Base):
     section: Mapped[str] = mapped_column(Text)
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(Vector(settings.embedding_dim))
+    # English stemming ("revenues" matches "revenue"); the reports are in English.
+    search_vector: Mapped[str] = mapped_column(
+        TSVECTOR, Computed("to_tsvector('english', section || ' ' || content)", persisted=True)
+    )
 
     document: Mapped[Document] = relationship(back_populates="chunks")

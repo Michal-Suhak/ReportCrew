@@ -1,8 +1,9 @@
 """
 Finding the report fragments relevant to a question and putting them into the prompt.
 
-Before the vector search, the model reads the question and says which companies and years it
-is about (``extract_filter``). The search then covers only the matching reports:
+Before searching, one model call reads the question (``analyze_question``): which companies
+and years it is about, and English keywords for the full-text search. The search then covers
+only the matching reports:
 
 - companies: hard filter, several companies allowed ("KGHM vs PKO");
 - years: a question about year Y searches the reports for Y-1, Y and Y+1. The report for
@@ -10,10 +11,20 @@ is about (``extract_filter``). The search then covers only the matching reports:
   balance sheet date and plans for Y (e.g. new CEOs "at the start of 2024" are in the 2023
   report). If no report matches the years, only the companies are used;
 - nothing recognised, or the model call fails: the search covers all reports.
+
+The search is hybrid: vector search (meaning, paraphrases, other languages) and Postgres
+full-text search (exact words: names, acronyms, figure labels) each return ``POOL``
+candidates, merged by Reciprocal Rank Fusion (``fuse``). The full-text search uses the
+model's keywords, not the question itself: the reports are in English, so Polish words would
+match nothing, and company names or years match hundreds of chunks. Without keywords (the
+model call failed) it falls back to the question's words.
 """
 
 import asyncio
 import logging
+import re
+from collections.abc import Sequence
+from dataclasses import replace
 
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,61 +37,96 @@ from app.rag.metadata import with_context
 from app.rag.store import SearchHit
 
 TOP_K = 6
+# Candidates taken from each search before fusion.
+POOL = 50
+# RRF constant: a hit at rank r adds 1 / (RRF_K + r). 60 is the value from the original
+# paper and the usual default; it keeps one list's top hit from dominating.
+RRF_K = 60
+WORD = re.compile(r"[^\W_]+")
 
 logger = logging.getLogger(__name__)
 
 
-class ReportFilter(BaseModel):
+class QueryAnalysis(BaseModel):
     companies: list[str] = Field(
         default_factory=list, description="Companies the question is about, as in the list"
     )
     years: list[int] = Field(default_factory=list, description="Years the question asks about")
+    keywords: list[str] = Field(
+        default_factory=list, description="English search terms, without company names or years"
+    )
 
 
 async def retrieve(question: str, k: int = TOP_K) -> list[SearchHit]:
     """Return the ``k`` chunks most similar to the question, from the reports it is about."""
-    report_filter, vector = await asyncio.gather(
-        extract_filter_or_none(question), llm.embed_query(question)
+    analysis, vector = await asyncio.gather(
+        analyze_question_or_empty(question), llm.embed_query(question)
     )
-    return await search(vector, report_filter, k)
+    return await search(question, vector, analysis, k)
 
 
-async def extract_filter_or_none(question: str) -> ReportFilter:
-    """``extract_filter``, or an empty filter (search everything) if the model call fails."""
+async def analyze_question_or_empty(question: str) -> QueryAnalysis:
+    """``analyze_question``, or an empty analysis (no filter, question words) on model errors."""
     try:
-        return await extract_filter(question)
+        return await analyze_question(question)
     except Exception:
-        logger.exception("Could not read companies and years from the question; not filtering")
-        return ReportFilter()
+        logger.exception("Could not analyze the question; searching without filter or keywords")
+        return QueryAnalysis()
 
 
-async def extract_filter(question: str) -> ReportFilter:
-    """Ask the model which known companies and which years the question is about."""
+async def analyze_question(question: str) -> QueryAnalysis:
+    """Ask the model for the question's known companies, years and English keywords."""
     async with SessionLocal() as session:
         known = await store.companies(session)
-    system = load_prompt("query_filter").format(companies="\n".join(f"- {c}" for c in known))
-    found = await llm.generate_structured(question, ReportFilter, system=system)
+    system = load_prompt("query_analysis").format(companies="\n".join(f"- {c}" for c in known))
+    found = await llm.generate_structured(question, QueryAnalysis, system=system)
     # The model may answer with a name that is not in the reports; keep known ones only.
     by_lower = {c.lower(): c for c in known}
     companies = [by_lower[c.lower()] for c in found.companies if c.lower() in by_lower]
-    return ReportFilter(companies=sorted(set(companies)), years=sorted(set(found.years)))
+    return QueryAnalysis(
+        companies=sorted(set(companies)), years=sorted(set(found.years)), keywords=found.keywords
+    )
 
 
 async def search(
-    vector: list[float], report_filter: ReportFilter, k: int = TOP_K
+    question: str,
+    vector: list[float],
+    analysis: QueryAnalysis,
+    k: int = TOP_K,
+    hybrid: bool = True,
 ) -> list[SearchHit]:
-    """Return the ``k`` chunks closest to the question vector within the filtered reports."""
+    """Return the ``k`` best chunks for the question within the filtered reports."""
     async with SessionLocal() as session:
-        document_ids = await matching_documents(session, report_filter)
-        return await store.search_chunks(session, vector, k, document_ids)
+        document_ids = await matching_documents(session, analysis)
+        by_vector = await store.search_chunks(session, vector, POOL, document_ids)
+        if not hybrid:
+            return by_vector[:k]
+        words = WORD.findall(" ".join(analysis.keywords) or question)
+        by_text = await store.search_text(session, words, POOL, document_ids)
+    return fuse([by_vector, by_text], k)
 
 
-async def matching_documents(
-    session: AsyncSession, report_filter: ReportFilter
-) -> list[int] | None:
+def fuse(rankings: Sequence[Sequence[SearchHit]], k: int) -> list[SearchHit]:
+    """
+    Merge ranked lists with Reciprocal Rank Fusion and return the top ``k``.
+
+    Each list adds ``1 / (RRF_K + rank)`` to a chunk's score, so chunks found by both
+    searches rise, and the scores of the two searches never need to be comparable.
+    """
+    scores: dict[int, float] = {}
+    hits: dict[int, SearchHit] = {}
+    for ranking in rankings:
+        for rank, hit in enumerate(ranking, 1):
+            scores[hit.chunk_id] = scores.get(hit.chunk_id, 0) + 1 / (RRF_K + rank)
+            hits.setdefault(hit.chunk_id, hit)
+    best = sorted(scores, key=scores.__getitem__, reverse=True)[:k]
+    return [replace(hits[i], score=scores[i]) for i in best]
+
+
+async def matching_documents(session: AsyncSession, analysis: QueryAnalysis) -> list[int] | None:
     """IDs of the reports to search, or None to search all of them."""
-    companies = report_filter.companies or None
-    report_years = {y + d for y in report_filter.years for d in (-1, 0, 1)} or None
+    companies = analysis.companies or None
+    report_years = {y + d for y in analysis.years for d in (-1, 0, 1)} or None
     if report_years:
         ids = await store.document_ids(session, companies, report_years)
         if ids:

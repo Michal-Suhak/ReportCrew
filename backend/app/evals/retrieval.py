@@ -10,10 +10,11 @@ Usage (from ``backend/``)::
 
     uv run python -m app.evals.retrieval                    # print results
     uv run python -m app.evals.retrieval --save baseline    # also save evals/results/baseline.json
-    uv run python -m app.evals.retrieval --no-filter        # search all reports
+    uv run python -m app.evals.retrieval --no-filter        # no question analysis: all reports, question words
+    uv run python -m app.evals.retrieval --no-hybrid        # vector search only
 
-By default each question first goes through the company/year filter (one model call per
-question, spaced out for the free-tier rate limit). A failed model call stops the eval
+By default each question is first analyzed by the model (company/year filter and English
+keywords; one call per question, spaced out for the free-tier rate limit). A failed model call stops the eval
 instead of silently searching without the filter.
 """
 
@@ -26,7 +27,7 @@ from pathlib import Path
 from app import llm
 from app.config import ROOT_DIR
 from app.db import engine
-from app.rag.retrieval import TOP_K, ReportFilter, extract_filter, search
+from app.rag.retrieval import TOP_K, QueryAnalysis, analyze_question, search
 from app.rag.store import SearchHit
 
 QUESTIONS_FILE = ROOT_DIR / "evals" / "questions.jsonl"
@@ -43,6 +44,7 @@ class QuestionResult:
     rank: int | None  # 1-based position of the first relevant chunk, None if not in top k
     companies: list[str] | None = None  # filter read from the question; None: not used
     years: list[int] | None = None
+    keywords: list[str] | None = None
 
 
 def load_questions(path: Path = QUESTIONS_FILE) -> list[dict]:
@@ -69,23 +71,24 @@ def summarize(results: list[QuestionResult]) -> dict[str, float]:
     return summary
 
 
-async def run(use_filter: bool) -> list[QuestionResult]:
+async def run(use_filter: bool, hybrid: bool) -> list[QuestionResult]:
     results = []
     for i, q in enumerate(load_questions()):
-        report_filter = ReportFilter()
+        analysis = QueryAnalysis()
         if use_filter:
             if i:
                 await asyncio.sleep(SECONDS_BETWEEN_CALLS)
-            report_filter = await extract_filter(q["question"])
+            analysis = await analyze_question(q["question"])
         vector = await llm.embed_query(q["question"])
-        hits = await search(vector, report_filter, CANDIDATES)
+        hits = await search(q["question"], vector, analysis, CANDIDATES, hybrid)
         results.append(
             QuestionResult(
                 q["id"],
                 q["question"],
                 first_relevant_rank(hits, q["expected"]),
-                report_filter.companies if use_filter else None,
-                report_filter.years if use_filter else None,
+                analysis.companies if use_filter else None,
+                analysis.years if use_filter else None,
+                analysis.keywords if use_filter else None,
             )
         )
     await engine.dispose()
@@ -95,12 +98,17 @@ async def run(use_filter: bool) -> list[QuestionResult]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--save", metavar="NAME", help="save results to evals/results/NAME.json")
-    parser.add_argument("--no-filter", action="store_true", help="search all reports")
+    parser.add_argument(
+        "--no-filter",
+        action="store_true",
+        help="skip the question analysis: no company/year filter, full-text search on the question words",
+    )
+    parser.add_argument("--no-hybrid", action="store_true", help="vector search only")
     args = parser.parse_args()
 
-    results = asyncio.run(run(use_filter=not args.no_filter))
+    results = asyncio.run(run(use_filter=not args.no_filter, hybrid=not args.no_hybrid))
     for r in results:
-        found = "" if r.companies is None else f"  {r.companies} {r.years}"
+        found = "" if r.companies is None else f"  {r.companies} {r.years} {r.keywords}"
         print(f"{'miss' if r.rank is None else f'#{r.rank}':>5}  {r.id}{found}", flush=True)
     summary = summarize(results)
     print(

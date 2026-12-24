@@ -26,9 +26,13 @@ A question is a hit at k if one of the top-k retrieved chunks comes from an expe
 | `docling` | Docling Markdown (no page headers/footers, tables as Markdown), otherwise as `baseline` | 35% | 60% | 66% | 83% | 85% | 0.48 |
 | `docling-headers` | `docling` + context header in each embedded chunk (company, report kind, year, section) | 49% | 68% | 73% | 89% | 90% | 0.61 |
 | `docling-headers-filter` | `docling-headers` + company/year filter read from the question by the model | 49% | 68% | 73% | 89% | 90% | 0.61 |
+| `hybrid` | `docling-headers-filter` + Postgres full-text search on the question words, merged with vector search by RRF | 48% | 68% | 74% | 91% | 93% | 0.60 |
+| `hybrid-keywords` | `hybrid`, full-text search on English keywords from the same model call as the filter | 51% | 80% | 85% | 94% | 98% | 0.66 |
 
 Notes:
 
 - `docling` is worse than `baseline` overall: table chunks are cleaner, but they lost the context that page headers used to give (company, report). Long tables split into chunks without the table title or column headers. Table questions: hit@1 29% → 35%, hit@6 62% → 50%; KGHM hit@6 72% → 33%; CD Projekt 2024 hit@1 6% → 41%.
 - `docling-headers` puts the lost context back: best hit@1 and MRR so far (43% → 49%, 0.56 → 0.61 vs `baseline`), hit@6 back to the `baseline` level (73% vs 74%). Table questions hit@6 62% → 65%, CD Projekt hit@6 76% → 82%. Still weaker than `baseline`: KGHM (hit@6 72% → 50%) and the hand-written questions, mostly Polish (89% → 61%).
 - `docling-headers-filter` changes nothing on this set: the model found the company in 80 of 82 questions and never excluded the right report, but with context headers the search already stayed within the right company. The misses are wrong pages inside the right report. The filter matters once there are many reports per company (several years) or many companies.
+- `hybrid` helps English questions (hit@6 76% → 79%) but hurts Polish ones (50% → 40%): the reports are in English, so only company names and years matched, and those are in hundreds of chunks.
+- `hybrid-keywords` fixes that: the model also returns English search terms ("podatek od wydobycia" → "mineral extraction tax"), without company names or years. Best run so far: hit@6 74% → 85% and hit@30 93% → 98% vs `baseline`; table questions hit@6 62% → 82%. hit@1 is still 51%, so the right chunk is often in the top 3 but not first, which is what a reranker addresses.

@@ -3,7 +3,8 @@ import asyncio
 import pytest
 
 from app.rag import retrieval
-from app.rag.retrieval import ReportFilter
+from app.rag.retrieval import QueryAnalysis, fuse
+from app.rag.store import SearchHit
 
 # documents: id -> (company, year)
 DOCUMENTS = {
@@ -32,7 +33,7 @@ def fake_store(monkeypatch):
 
 def documents_for(companies: list[str], years: list[int]) -> list[int] | None:
     return asyncio.run(
-        retrieval.matching_documents(None, ReportFilter(companies=companies, years=years))
+        retrieval.matching_documents(None, QueryAnalysis(companies=companies, years=years))
     )
 
 
@@ -61,17 +62,21 @@ def test_year_alone_filters_by_year():
     assert documents_for([], [2030]) is None
 
 
-def test_extract_filter_keeps_only_known_companies(monkeypatch):
+def test_analyze_question_keeps_only_known_companies(monkeypatch):
     seen = {}
 
     async def generate_structured(prompt, schema, system=None):
         seen["system"] = system
-        return schema(companies=["kghm polska miedź", "Orlen"], years=[2024, 2024])
+        return schema(
+            companies=["kghm polska miedź", "Orlen"], years=[2024, 2024], keywords=["net profit"]
+        )
 
     monkeypatch.setattr(retrieval.llm, "generate_structured", generate_structured)
-    found = asyncio.run(retrieval.extract_filter("Zysk KGHM i Orlenu w 2024?"))
+    found = asyncio.run(retrieval.analyze_question("Zysk KGHM i Orlenu w 2024?"))
 
-    assert found == ReportFilter(companies=["KGHM Polska Miedź"], years=[2024])
+    assert found == QueryAnalysis(
+        companies=["KGHM Polska Miedź"], years=[2024], keywords=["net profit"]
+    )
     assert "- PKO Bank Polski" in seen["system"]
 
 
@@ -82,11 +87,61 @@ def test_retrieve_searches_everything_when_the_model_fails(monkeypatch):
     async def embed_query(text):
         return [0.1]
 
-    async def search(vector, report_filter, k):
-        return [report_filter]
+    async def search(question, vector, analysis, k):
+        return [analysis]
 
-    monkeypatch.setattr(retrieval, "extract_filter", failing)
+    monkeypatch.setattr(retrieval, "analyze_question", failing)
     monkeypatch.setattr(retrieval.llm, "embed_query", embed_query)
     monkeypatch.setattr(retrieval, "search", search)
 
-    assert asyncio.run(retrieval.retrieve("Revenue?")) == [ReportFilter()]
+    assert asyncio.run(retrieval.retrieve("Revenue?")) == [QueryAnalysis()]
+
+
+def hits(*ids: int) -> list[SearchHit]:
+    return [SearchHit("r.pdf", i, f"chunk {i}", 0.0, chunk_id=i) for i in ids]
+
+
+def test_fuse_ranks_chunks_found_by_both_searches_first():
+    by_vector = hits(1, 2, 3)
+    by_text = hits(4, 3, 5)
+
+    fused = fuse([by_vector, by_text], k=3)
+
+    # 3 is only 3rd and 2nd, but found by both it beats each list's top hit.
+    assert [h.chunk_id for h in fused] == [3, 1, 4]
+    assert fused[0].score == pytest.approx(1 / 63 + 1 / 62)
+
+
+def test_fuse_with_one_empty_list_keeps_the_other_order():
+    assert [h.chunk_id for h in fuse([hits(7, 8, 9), []], k=2)] == [7, 8]
+
+
+def test_question_words_for_full_text_search():
+    assert retrieval.WORD.findall("KGHM's C1 cost, 2024 (Q4)?") == [
+        "KGHM",
+        "s",
+        "C1",
+        "cost",
+        "2024",
+        "Q4",
+    ]
+
+
+def test_full_text_search_uses_keywords_and_falls_back_to_question_words(monkeypatch):
+    seen = []
+
+    async def search_chunks(session, vector, limit, document_ids):
+        return []
+
+    async def search_text(session, words, limit, document_ids):
+        seen.append(words)
+        return []
+
+    monkeypatch.setattr(retrieval.store, "search_chunks", search_chunks)
+    monkeypatch.setattr(retrieval.store, "search_text", search_text)
+    question = "Ile wyniósł podatek od wydobycia?"
+
+    asyncio.run(retrieval.search(question, [0.1], QueryAnalysis(keywords=["extraction tax"])))
+    asyncio.run(retrieval.search(question, [0.1], QueryAnalysis()))
+
+    assert seen == [["extraction", "tax"], ["Ile", "wyniósł", "podatek", "od", "wydobycia"]]
