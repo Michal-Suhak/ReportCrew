@@ -21,9 +21,10 @@ dependencies = [
 ]
 
 [dependency-groups]
-# torch, sentence-transformers and langchain-huggingface run the local embedding model used in
-# development (no API quota). Production installs with `uv sync --no-dev` and sets
-# EMBEDDING_MODEL to an API model; its database must be ingested with that same model.
+# torch, sentence-transformers and langchain-huggingface run the local embedding and reranking
+# models used in development (no API quota). Production installs with `uv sync --no-dev`, sets
+# EMBEDDING_MODEL to an API model (its database must be ingested with that same model) and
+# RERANK_MODEL to an API reranker or to an empty value (no reranking).
 dev = [
     "pytest>=8.3",
     "httpx>=0.27",

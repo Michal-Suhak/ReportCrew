@@ -12,10 +12,14 @@ Usage (from ``backend/``)::
     uv run python -m app.evals.retrieval --save baseline    # also save evals/results/baseline.json
     uv run python -m app.evals.retrieval --no-filter        # no question analysis: all reports, question words
     uv run python -m app.evals.retrieval --no-hybrid        # vector search only
+    uv run python -m app.evals.retrieval --no-rerank        # keep the search order
+    uv run python -m app.evals.retrieval --analysis-from hybrid-keywords   # no model calls
 
 By default each question is first analyzed by the model (company/year filter and English
 keywords; one call per question, spaced out for the free-tier rate limit). A failed model call stops the eval
-instead of silently searching without the filter.
+instead of silently searching without the filter. ``--analysis-from NAME`` reuses the
+analyses saved in ``evals/results/NAME.json``: no model calls (the free tier allows a few
+hundred a day), and runs that change only the search compare on the same analyses.
 """
 
 import argparse
@@ -71,16 +75,30 @@ def summarize(results: list[QuestionResult]) -> dict[str, float]:
     return summary
 
 
-async def run(use_filter: bool, hybrid: bool) -> list[QuestionResult]:
+def load_analyses(name: str) -> dict[str, QueryAnalysis]:
+    """Question analyses saved in a previous run, by question id."""
+    saved = json.loads((RESULTS_DIR / f"{name}.json").read_text(encoding="utf-8"))
+    return {
+        r["id"]: QueryAnalysis(companies=r["companies"], years=r["years"], keywords=r["keywords"])
+        for r in saved["questions"]
+        if r.get("keywords") is not None
+    }
+
+
+async def run(
+    use_filter: bool, hybrid: bool, rerank: bool, saved: dict[str, QueryAnalysis] | None = None
+) -> list[QuestionResult]:
     results = []
     for i, q in enumerate(load_questions()):
         analysis = QueryAnalysis()
-        if use_filter:
+        if use_filter and saved is not None:
+            analysis = saved[q["id"]]
+        elif use_filter:
             if i:
                 await asyncio.sleep(SECONDS_BETWEEN_CALLS)
             analysis = await analyze_question(q["question"])
         vector = await llm.embed_query(q["question"])
-        hits = await search(q["question"], vector, analysis, CANDIDATES, hybrid)
+        hits = await search(q["question"], vector, analysis, CANDIDATES, hybrid, rerank)
         results.append(
             QuestionResult(
                 q["id"],
@@ -104,9 +122,20 @@ def main() -> None:
         help="skip the question analysis: no company/year filter, full-text search on the question words",
     )
     parser.add_argument("--no-hybrid", action="store_true", help="vector search only")
+    parser.add_argument("--no-rerank", action="store_true", help="keep the search order")
+    parser.add_argument(
+        "--analysis-from", metavar="NAME", help="reuse question analyses from a saved run"
+    )
     args = parser.parse_args()
 
-    results = asyncio.run(run(use_filter=not args.no_filter, hybrid=not args.no_hybrid))
+    results = asyncio.run(
+        run(
+            use_filter=not args.no_filter,
+            hybrid=not args.no_hybrid,
+            rerank=not args.no_rerank,
+            saved=load_analyses(args.analysis_from) if args.analysis_from else None,
+        )
+    )
     for r in results:
         found = "" if r.companies is None else f"  {r.companies} {r.years} {r.keywords}"
         print(f"{'miss' if r.rank is None else f'#{r.rank}':>5}  {r.id}{found}", flush=True)

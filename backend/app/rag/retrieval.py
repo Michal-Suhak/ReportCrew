@@ -18,6 +18,10 @@ candidates, merged by Reciprocal Rank Fusion (``fuse``). The full-text search us
 model's keywords, not the question itself: the reports are in English, so Polish words would
 match nothing, and company names or years match hundreds of chunks. Without keywords (the
 model call failed) it falls back to the question's words.
+
+Finally a reranker (``settings.rerank_model``) reads the question with each of the best
+``RERANK_CANDIDATES`` chunks and reorders them. It gets the question, not the keywords, and
+each chunk with its context header. If reranking is off or fails, the fused order is kept.
 """
 
 import asyncio
@@ -43,6 +47,10 @@ POOL = 50
 # paper and the usual default; it keeps one list's top hit from dominating.
 RRF_K = 60
 WORD = re.compile(r"[^\W_]+")
+# Chunks the reranker reorders: one model pass each (~0.15 s on a CPU for the local model).
+# The answer is in the fused top 30 for 98% of the eval questions; reranking 30 instead of 20
+# gave hit@6 88% vs 85%.
+RERANK_CANDIDATES = 30
 
 logger = logging.getLogger(__name__)
 
@@ -94,16 +102,32 @@ async def search(
     analysis: QueryAnalysis,
     k: int = TOP_K,
     hybrid: bool = True,
+    rerank: bool = True,
 ) -> list[SearchHit]:
     """Return the ``k`` best chunks for the question within the filtered reports."""
     async with SessionLocal() as session:
         document_ids = await matching_documents(session, analysis)
         by_vector = await store.search_chunks(session, vector, POOL, document_ids)
-        if not hybrid:
-            return by_vector[:k]
-        words = WORD.findall(" ".join(analysis.keywords) or question)
-        by_text = await store.search_text(session, words, POOL, document_ids)
-    return fuse([by_vector, by_text], k)
+        if hybrid:
+            words = WORD.findall(" ".join(analysis.keywords) or question)
+            by_text = await store.search_text(session, words, POOL, document_ids)
+    hits = fuse([by_vector, by_text], max(k, RERANK_CANDIDATES)) if hybrid else by_vector
+    if rerank and llm.get_reranker() is not None:
+        hits = await rerank_or_keep(question, hits)
+    return hits[:k]
+
+
+async def rerank_or_keep(question: str, hits: list[SearchHit]) -> list[SearchHit]:
+    """Reorder the first ``RERANK_CANDIDATES`` hits by reranker score; keep order on errors."""
+    head, tail = hits[:RERANK_CANDIDATES], hits[RERANK_CANDIDATES:]
+    texts = [with_context(h.title, h.section, h.content) for h in head]
+    try:
+        scores = await llm.rerank(question, texts)
+    except Exception:
+        logger.exception("Reranking failed; keeping the search order")
+        return hits
+    ranked = sorted(zip(scores, head, strict=True), key=lambda pair: pair[0], reverse=True)
+    return [replace(hit, score=score) for score, hit in ranked] + tail
 
 
 def fuse(rankings: Sequence[Sequence[SearchHit]], k: int) -> list[SearchHit]:

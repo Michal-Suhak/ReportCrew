@@ -2,8 +2,10 @@ import pytest
 
 from app.evals.generate import find_pages
 from app.evals.retrieval import (
+    RESULTS_DIR,
     QuestionResult,
     first_relevant_rank,
+    load_analyses,
     load_questions,
     summarize,
 )
@@ -70,3 +72,10 @@ def test_find_pages_matches_quote_in_every_report_ignoring_layout():
         {"filename": "cdp_2024.pdf", "pages": [1]},
     ]
     assert find_pages("not in any report", pages_by_file) == []
+
+
+def test_saved_analyses_cover_every_question():
+    analyses = load_analyses("hybrid-keywords")
+
+    assert set(analyses) == {q["id"] for q in load_questions()}
+    assert (RESULTS_DIR / "hybrid-keywords.json").exists()

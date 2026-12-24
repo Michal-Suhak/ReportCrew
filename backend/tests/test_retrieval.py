@@ -145,3 +145,46 @@ def test_full_text_search_uses_keywords_and_falls_back_to_question_words(monkeyp
     asyncio.run(retrieval.search(question, [0.1], QueryAnalysis()))
 
     assert seen == [["extraction", "tax"], ["Ile", "wyniósł", "podatek", "od", "wydobycia"]]
+
+
+class FakeReranker:
+    """Scores a text by how often it contains the query."""
+
+    def __init__(self):
+        self.seen = []
+
+    def score(self, query, texts):
+        self.seen.append((query, texts))
+        return [float(t.count(query)) for t in texts]
+
+
+def test_rerank_reorders_candidates_and_keeps_the_rest(monkeypatch):
+    reranker = FakeReranker()
+    monkeypatch.setattr(retrieval.llm, "get_reranker", lambda: reranker)
+    monkeypatch.setattr(retrieval, "RERANK_CANDIDATES", 3)
+    candidates = [
+        SearchHit("r.pdf", 1, "other", 0.0, "KGHM 2024", "Costs", chunk_id=1),
+        SearchHit("r.pdf", 2, "equity equity", 0.0, "KGHM 2024", "Equity", chunk_id=2),
+        SearchHit("r.pdf", 3, "equity", 0.0, chunk_id=3),
+        SearchHit("r.pdf", 4, "equity equity equity", 0.0, chunk_id=4),
+    ]
+
+    ranked = asyncio.run(retrieval.rerank_or_keep("equity", candidates))
+
+    # Only the first 3 are reranked; the 4th stays last even with the best text.
+    assert [h.chunk_id for h in ranked] == [2, 3, 1, 4]
+    assert ranked[0].score == 2.0
+    # The reranker reads the question and each chunk with its context header.
+    query, texts = reranker.seen[0]
+    assert query == "equity"
+    assert texts[0] == "KGHM 2024\nSection: Costs\n\nother"
+
+
+def test_failed_rerank_keeps_the_search_order(monkeypatch):
+    async def failing(query, texts):
+        raise RuntimeError("model crashed")
+
+    monkeypatch.setattr(retrieval.llm, "rerank", failing)
+    candidates = hits(1, 2, 3)
+
+    assert asyncio.run(retrieval.rerank_or_keep("q", candidates)) == candidates

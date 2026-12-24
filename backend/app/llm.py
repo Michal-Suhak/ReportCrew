@@ -1,14 +1,19 @@
 """
-Provider-agnostic LLM layer: answers, streaming, structured output, tools, embeddings.
+Provider-agnostic model layer: answers, streaming, structured output, tools, embeddings, reranking.
 
 The rest of the app imports only from this module. The provider is picked by
-``settings.chat_model`` and ``settings.embedding_model`` ("<provider>:<model>"), so switching from Gemini to e.g.
-OpenAI means changing that string and installing the matching langchain package.
+``settings.chat_model``, ``settings.embedding_model`` and ``settings.rerank_model``
+("<provider>:<model>"), so switching from Gemini to e.g. OpenAI means changing that string and
+installing the matching langchain package. Rerankers have no common LangChain interface, so
+each provider is a module in ``app/rerankers/``.
 Retries on rate limits and transient errors are handled by the provider client.
 """
 
+import asyncio
+import importlib
 from collections.abc import AsyncIterator, Callable
 from functools import lru_cache
+from typing import Protocol
 
 from langchain.chat_models import init_chat_model
 from langchain.embeddings import init_embeddings
@@ -36,6 +41,20 @@ def get_embeddings() -> Embeddings:
     provider = settings.embedding_model.split(":", 1)[0]
     kwargs = {_DIM_ARG[provider]: settings.embedding_dim} if provider in _DIM_ARG else {}
     return init_embeddings(settings.embedding_model, **kwargs)
+
+
+class Reranker(Protocol):
+    def score(self, query: str, texts: list[str]) -> list[float]: ...
+
+
+@lru_cache
+def get_reranker() -> Reranker | None:
+    """The configured reranker, or None if reranking is off."""
+    if not settings.rerank_model:
+        return None
+    provider, model = settings.rerank_model.split(":", 1)
+    # Loaded by name, like init_chat_model does, so unused providers' dependencies are optional.
+    return importlib.import_module(f"app.rerankers.{provider}").Reranker(model)
 
 
 def _messages(prompt: str, system: str | None) -> list[BaseMessage]:
@@ -100,3 +119,12 @@ async def embed_documents(texts: list[str]) -> list[list[float]]:
 async def embed_query(text: str) -> list[float]:
     """Embed a search query."""
     return await get_embeddings().aembed_query(settings.embedding_query_prefix + text)
+
+
+async def rerank(query: str, texts: list[str]) -> list[float]:
+    """Relevance score of each text for the query (higher is better); needs a reranker."""
+    reranker = get_reranker()
+    if reranker is None:
+        raise RuntimeError("Reranking is off (settings.rerank_model is empty)")
+    # Local models run on the CPU; a thread keeps the event loop free for other requests.
+    return await asyncio.to_thread(reranker.score, query, texts)

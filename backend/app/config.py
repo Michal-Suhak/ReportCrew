@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     # Some models (E5) expect texts to be marked as query or document; empty for others.
     embedding_query_prefix: str = "query: "
     embedding_document_prefix: str = "passage: "
+    # "<provider>:<model>" with a module in app/rerankers/, or None to skip reranking.
+    # The local default is multilingual (Polish questions) and small enough for a CPU.
+    rerank_model: str | None = "huggingface:cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
     # Retries on rate limits and transient errors, handled by the provider client.
     llm_max_retries: int = 3
 

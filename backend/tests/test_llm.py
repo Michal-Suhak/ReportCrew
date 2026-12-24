@@ -149,3 +149,8 @@ def test_embed_adds_query_and_document_prefixes(monkeypatch):
     assert fake.seen == ["passage: revenue", "passage: profit", "query: revenue"]
     assert docs == [[16.0, 2.0], [15.0, 2.0]]
     assert query == [14.0, 2.0]
+
+
+def test_rerank_needs_a_configured_reranker():
+    with pytest.raises(RuntimeError, match="Reranking is off"):
+        asyncio.run(llm.rerank("q", ["text"]))

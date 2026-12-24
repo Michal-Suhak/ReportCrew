@@ -14,6 +14,7 @@ from sse_starlette.sse import EventSourceResponse
 
 from app import llm
 from app.config import settings
+from app.db import engine
 from app.prompts import load_prompt
 from app.rag.retrieval import build_prompt, retrieve
 
@@ -24,9 +25,12 @@ SYSTEM_PROMPT = load_prompt("chat_system")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    # A local embedding model takes seconds to load; do it at startup, not on the first question.
+    # Local embedding and reranking models take seconds to load; do it at startup, not on the
+    # first question.
     await asyncio.to_thread(llm.get_embeddings)
+    await asyncio.to_thread(llm.get_reranker)
     yield
+    await engine.dispose()
 
 
 app = FastAPI(title="ReportCrew API", lifespan=lifespan)

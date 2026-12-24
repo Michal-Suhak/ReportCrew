@@ -4,7 +4,9 @@
 
 Put all imports at the top of the module (PEP 8), including in tests. No imports inside functions
 and no `TYPE_CHECKING` blocks to defer them; dev-only dependencies (e.g. Docling) are imported
-only by dev-only modules (ingest, evals), never by the API.
+only by dev-only modules (ingest, evals), never by the API. The one exception: provider
+modules picked by a setting (`app/rerankers/<provider>.py`) are loaded by name with
+`importlib`, like LangChain's `init_chat_model`, so unused providers' dependencies stay optional.
 
 ## Docstrings
 

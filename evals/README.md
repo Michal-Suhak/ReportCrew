@@ -11,6 +11,7 @@
 cd backend
 uv run python -m app.evals.retrieval                  # print results
 uv run python -m app.evals.retrieval --save <name>    # also save evals/results/<name>.json
+uv run python -m app.evals.retrieval --analysis-from <name>   # reuse saved question analyses (no model calls)
 ```
 
 A question is a hit at k if one of the top-k retrieved chunks comes from an expected page.
@@ -28,6 +29,7 @@ A question is a hit at k if one of the top-k retrieved chunks comes from an expe
 | `docling-headers-filter` | `docling-headers` + company/year filter read from the question by the model | 49% | 68% | 73% | 89% | 90% | 0.61 |
 | `hybrid` | `docling-headers-filter` + Postgres full-text search on the question words, merged with vector search by RRF | 48% | 68% | 74% | 91% | 93% | 0.60 |
 | `hybrid-keywords` | `hybrid`, full-text search on English keywords from the same model call as the filter | 51% | 80% | 85% | 94% | 98% | 0.66 |
+| `rerank` | `hybrid-keywords` + local multilingual cross-encoder (mmarco-mMiniLMv2-L12) reordering the top 30 by the question | 60% | 76% | 88% | 94% | 98% | 0.70 |
 
 Notes:
 
@@ -36,3 +38,4 @@ Notes:
 - `docling-headers-filter` changes nothing on this set: the model found the company in 80 of 82 questions and never excluded the right report, but with context headers the search already stayed within the right company. The misses are wrong pages inside the right report. The filter matters once there are many reports per company (several years) or many companies.
 - `hybrid` helps English questions (hit@6 76% → 79%) but hurts Polish ones (50% → 40%): the reports are in English, so only company names and years matched, and those are in hundreds of chunks.
 - `hybrid-keywords` fixes that: the model also returns English search terms ("podatek od wydobycia" → "mineral extraction tax"), without company names or years. Best run so far: hit@6 74% → 85% and hit@30 93% → 98% vs `baseline`; table questions hit@6 62% → 82%. hit@1 is still 51%, so the right chunk is often in the top 3 but not first, which is what a reranker addresses.
+- `rerank` puts the right chunk first more often (hit@1 51% → 60%) and into the chat's top 6 (85% → 88%); English questions: hit@1 56% → 67%, hit@6 88% → 92%. Polish questions get worse (hit@6 70% → 60%): the model was trained on mMARCO, which has no Polish. Reranking 20 candidates instead of 30 gave hit@6 85%. Costs ~4.8 s per question on a CPU. Measured with `--analysis-from hybrid-keywords` (same question analyses, no model calls).

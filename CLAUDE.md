@@ -5,14 +5,15 @@ Multi-agent analyst for annual reports of GPW companies, answering with source c
 ## Repo map
 
 - `backend/app/main.py` – FastAPI app: `/api/chat` SSE endpoint (retrieves sources, streams a cited answer), `/api/documents/{file}` serves report PDFs
-- `backend/app/llm.py` – all LLM calls (provider-agnostic, LangChain `init_chat_model`)
+- `backend/app/llm.py` – all model calls: chat, embeddings, reranking (provider-agnostic, LangChain `init_chat_model`)
+- `backend/app/rerankers/` – reranker providers, one module per provider, loaded by name from `RERANK_MODEL` (`huggingface.py`: local cross-encoder, dev-only)
 - `backend/app/config.py` – settings (`.env`, model names, DB URL)
 - `backend/app/prompts/` – prompts as `<name>.md`, loaded with `load_prompt("<name>")`
 - `backend/app/graph/` – LangGraph agents (supervisor, retriever, writer, critic) – empty
 - `backend/app/models.py` – SQLAlchemy tables (`documents` with company/year/kind, `chunks` with section and pgvector embeddings)
 - `backend/app/db.py` – async engine and `SessionLocal`
 - `backend/migrations/` – Alembic migrations (`alembic.ini` in `backend/`)
-- `backend/app/rag/` – PDF → Markdown per page with Docling, dev-only (`pdf.py`), chunking per page with section (`chunking.py`), report metadata from file names and chunk context headers (`metadata.py`), DB read/write and vector search (`store.py`), question analysis (company/year filter, English keywords) → hybrid vector + full-text search with RRF → prompt (`retrieval.py`), ingest CLI: `uv run python -m app.rag.ingest` (`ingest.py`)
+- `backend/app/rag/` – PDF → Markdown per page with Docling, dev-only (`pdf.py`), chunking per page with section (`chunking.py`), report metadata from file names and chunk context headers (`metadata.py`), DB read/write and vector search (`store.py`), question analysis (company/year filter, English keywords) → hybrid vector + full-text search with RRF → reranking → prompt (`retrieval.py`), ingest CLI: `uv run python -m app.rag.ingest` (`ingest.py`)
 - `backend/tests/` – pytest, model mocked (no network)
 - `mcp_server/server.py` – FastMCP server with SQL tools for the data agent – stub
 - `frontend/src/` – React UI: `api/` (SSE client, typed `/api/chat` events), `hooks/useChat/` (chat state), `components/chat/` (messages, answer with clickable citations, source list), `lib/citations/` (citation parsing)
