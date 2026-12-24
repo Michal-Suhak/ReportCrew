@@ -10,6 +10,16 @@ def test_clean_text_collapses_layout_whitespace():
     assert clean_text("  Revenue   grew \n\n\n\n  by 5%.  ") == "Revenue grew\n\nby 5%."
 
 
+def test_clean_text_shortens_markdown_tables_and_drops_images():
+    page = (
+        "<!-- image -->\n\n"
+        "| Item            | 2024      |\n"
+        "|-----------------|-----------|\n"
+        "| Sales revenue   | 985 030   |"
+    )
+    assert clean_text(page) == "| Item | 2024 |\n|---|---|\n| Sales revenue | 985 030 |"
+
+
 def test_short_text_is_one_chunk():
     text = "Net profit rose to PLN 1.2 bn in 2024, driven by sales."
     assert split_text(text, size=1000, overlap=100) == [text]

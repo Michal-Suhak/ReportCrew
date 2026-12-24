@@ -1,5 +1,6 @@
 import pytest
 
+from app.evals.generate import find_pages
 from app.evals.retrieval import (
     QuestionResult,
     first_relevant_rank,
@@ -58,8 +59,6 @@ def test_question_file_is_valid():
 
 
 def test_find_pages_matches_quote_in_every_report_ignoring_layout():
-    from app.evals.generate import find_pages
-
     pages_by_file = {
         "cdp_2023.pdf": ["Intro", "Sales revenue\n1 230 199  thousand"],
         "cdp_2024.pdf": ["sales  revenue 1 230 199 thousand (2023)", "Other"],

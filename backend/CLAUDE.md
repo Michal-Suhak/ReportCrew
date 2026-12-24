@@ -1,5 +1,11 @@
 # Backend conventions
 
+## Imports
+
+Put all imports at the top of the module (PEP 8), including in tests. No imports inside functions
+and no `TYPE_CHECKING` blocks to defer them; dev-only dependencies (e.g. Docling) are imported
+only by dev-only modules (ingest, evals), never by the API.
+
 ## Docstrings
 
 Use the D213 style for multi-line docstrings: the summary starts on the line after the opening `"""`.

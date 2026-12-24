@@ -1,0 +1,422 @@
+{
+  "summary": {
+    "hit@1": 0.35365853658536583,
+    "hit@3": 0.5975609756097561,
+    "hit@6": 0.6585365853658537,
+    "hit@20": 0.8292682926829268,
+    "hit@30": 0.8536585365853658,
+    "mrr": 0.48180801404079737
+  },
+  "questions": [
+    {
+      "id": "pko-net-profit",
+      "question": "Jaki był zysk netto Grupy PKO BP w 2024 roku?",
+      "rank": 1
+    },
+    {
+      "id": "pko-tcr",
+      "question": "What was PKO Bank Polski's total capital ratio at the end of 2024?",
+      "rank": 2
+    },
+    {
+      "id": "pko-customers",
+      "question": "Ilu klientów miał PKO Bank Polski na koniec 2024 roku?",
+      "rank": 7
+    },
+    {
+      "id": "cdp-cyberpunk-sales-2024",
+      "question": "How many copies of Cyberpunk 2077 had been sold by the end of 2024?",
+      "rank": 1
+    },
+    {
+      "id": "cdp-phantom-liberty-sales",
+      "question": "Ile egzemplarzy dodatku Phantom Liberty sprzedano do końca 2024 roku?",
+      "rank": 3
+    },
+    {
+      "id": "cdp-cyberpunk-25m",
+      "question": "When did sales of Cyberpunk 2077 top 25 million copies?",
+      "rank": 1
+    },
+    {
+      "id": "cdp-red-net-profit",
+      "question": "Jaki zysk netto osiągnął segment CD PROJEKT RED w 2024 roku?",
+      "rank": 1
+    },
+    {
+      "id": "kghm-profit",
+      "question": "What was KGHM Polska Miedź's profit for 2024 in its separate financial statements?",
+      "rank": 10
+    },
+    {
+      "id": "kghm-extraction-tax",
+      "question": "Ile wyniósł podatek od wydobycia niektórych kopalin w KGHM w 2024 roku?",
+      "rank": null
+    },
+    {
+      "id": "kghm-dividend",
+      "question": "What dividend per share did KGHM pay in 2024 from its 2023 profit?",
+      "rank": 1
+    },
+    {
+      "id": "cdp-revenue-2023",
+      "question": "Jakie przychody ze sprzedaży osiągnęła Grupa CD PROJEKT w 2023 roku?",
+      "rank": 17
+    },
+    {
+      "id": "cdp-revenue-2024",
+      "question": "What were the CD PROJEKT Group's sales revenues in 2024?",
+      "rank": null
+    },
+    {
+      "id": "pko-cet1",
+      "question": "What was PKO's CET1 ratio at the end of 2024?",
+      "rank": 3
+    },
+    {
+      "id": "pko-roe",
+      "question": "Jaki był zwrot z kapitału (ROE) PKO BP w 2024 roku?",
+      "rank": 3
+    },
+    {
+      "id": "pko-employees",
+      "question": "Ile etatów miał PKO Bank Polski w 2024 roku?",
+      "rank": 6
+    },
+    {
+      "id": "kghm-c1-cost",
+      "question": "What was KGHM's C1 cash cost of copper production in 2024?",
+      "rank": 9
+    },
+    {
+      "id": "kghm-sierra-gorda-loans",
+      "question": "Co KGHM zrobił w grudniu 2024 z pożyczkami dla Sierra Gorda?",
+      "rank": 6
+    },
+    {
+      "id": "cdp-witcher4-codename",
+      "question": "Jaka była nazwa kodowa Wiedźmina 4?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2023-p34",
+      "question": "What percentage of GOG.COM sales came from customers in the United States in 2023 according to the CD PROJEKT Group report for 2023?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2023-p10",
+      "question": "What is the codename of the sequel to Cyberpunk 2077 being developed by CD PROJEKT in late 2023?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2023-p60",
+      "question": "What was the total cost associated with the functioning of the existing incentive plan and the implementation of the new Incentive Plans A and B in the CD PROJEKT RED segment in 2023?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2023-p53",
+      "question": "In what year did the CD PROJEKT Group formally deploy an Environmental Management System consistent with the ISO 14001 standard and the EMAS14 regulation?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2023-p38",
+      "question": "How long does CD PROJEKT RED usually take to produce a game?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2023-p32",
+      "question": "In what month and year was the GOG.COM platform launched, according to the CD PROJEKT Group 2023 report?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2023-p115",
+      "question": "When was the remuneration policy adopted by the Supervisory Board of CD PROJEKT S.A.?",
+      "rank": 2
+    },
+    {
+      "id": "gen-cdprojekt-2023-p28",
+      "question": "How many copies of the Phantom Liberty expansion had been sold by the end of 2023 according to CD Projekt's report?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2024-p71",
+      "question": "What is the total number of members constituting the Supervisory Board of CD PROJEKT S.A. in the 2024 annual report?",
+      "rank": 3
+    },
+    {
+      "id": "gen-cdprojekt-2024-p39",
+      "question": "What was the Net Profit of CD PROJEKT S.A. in 2024?",
+      "rank": 12
+    },
+    {
+      "id": "gen-cdprojekt-2024-p41",
+      "question": "What was the main reason for the decrease in trade receivables as at 31 December 2024 for CD PROJEKT S.A.?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2024-p100",
+      "question": "Who was the Risk Owner for the environmental and climate protection risk at CD PROJEKT in 2024?",
+      "rank": 2
+    },
+    {
+      "id": "gen-kghm-2024-p79",
+      "question": "How much cash had KGHM Polska Miedź accumulated on the separate bank account of its Mine Closure Fund as at 31 December 2024?",
+      "rank": 1
+    },
+    {
+      "id": "gen-kghm-2024-p24",
+      "question": "What was KGHM Polska Miedź's revenue from copper sales in 2024?",
+      "rank": 12
+    },
+    {
+      "id": "gen-kghm-2024-p95",
+      "question": "What was the amount of bonds issued under the bond issuance program established on 27 May 2019 by KGHM Polska Miedź S.A. in 2024?",
+      "rank": 2
+    },
+    {
+      "id": "gen-kghm-2024-p27",
+      "question": "What are the main assets of KGHM INTERNATIONAL LTD. according to KGHM Polska Miedź's financial statements for 2024?",
+      "rank": 16
+    },
+    {
+      "id": "gen-pkobp-2024-p163",
+      "question": "By what date should PKO Bank Polski reach its gender diversity target for the Management Board and Supervisory Board?",
+      "rank": 2
+    },
+    {
+      "id": "gen-pkobp-2024-p226",
+      "question": "In what month and year did PKO Bank Polski's Management Board adopt its Strategy for 2025-2027?",
+      "rank": null
+    },
+    {
+      "id": "gen-pkobp-2024-p130",
+      "question": "Where are the General Shareholders' Meetings of PKO Bank Polski S.A. held?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2023-p70",
+      "question": "What was the total value of financial reserves held by the CD PROJEKT Group as at 31.12.2023?",
+      "rank": 3
+    },
+    {
+      "id": "gen-cdprojekt-2023-p41",
+      "question": "What technology is undergoing ongoing deployment at CD PROJEKT RED to improve support for open-world games in 2023?",
+      "rank": 2
+    },
+    {
+      "id": "gen-cdprojekt-2023-p17",
+      "question": "What was the size of the global video game market in 2023 according to Newzoo estimates cited by CD PROJEKT?",
+      "rank": 2
+    },
+    {
+      "id": "gen-cdprojekt-2023-p30",
+      "question": "When was the RED Playtesting Program announced by CD Projekt in 2023?",
+      "rank": 2
+    },
+    {
+      "id": "gen-cdprojekt-2023-p122",
+      "question": "What settlement amount did CD PROJEKT agree to in the Settlement Term Sheet signed on 16 December 2021?",
+      "rank": 15
+    },
+    {
+      "id": "gen-cdprojekt-2024-p13",
+      "question": "How many subsidiaries did the CD PROJEKT Group have as of 31 December 2024?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2024-p38",
+      "question": "What was the sales revenue of CD PROJEKT S.A. in the period from 01.01.2024 to 31.12.2024?",
+      "rank": 28
+    },
+    {
+      "id": "gen-cdprojekt-2024-p20",
+      "question": "How many products did CD PROJEKT's GOG.COM platform offer according to the 2024 report?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2024-p42",
+      "question": "What was the main reason for the increase in the CD PROJEKT Group's Trade payables as at the end of 2024?",
+      "rank": 3
+    },
+    {
+      "id": "gen-kghm-2024-p78",
+      "question": "What is the specific timeframe after which KGHM Polska Miedź S.A. defines a customer default in its separate financial statements for 2024?",
+      "rank": 25
+    },
+    {
+      "id": "gen-kghm-2024-p9",
+      "question": "What was the total equity of KGHM Polska Miedź S.A. as at 31 December 2024 according to the separate financial statements?",
+      "rank": null
+    },
+    {
+      "id": "gen-pkobp-2024-p27",
+      "question": "On what date did the Polish Supreme Court adopt the resolution in case III CZP 25/22 on CHF mortgage loans, as reported by PKO Bank Polski?",
+      "rank": 6
+    },
+    {
+      "id": "gen-pkobp-2024-p133",
+      "question": "What is the minimum level of gender diversity target set for the composition of the PKO Bank Polski S.A. Supervisory Board in 2024?",
+      "rank": 3
+    },
+    {
+      "id": "gen-pkobp-2024-p285",
+      "question": "What period does the new strategy of KREDOBANK S.A., PKO Bank Polski's Ukrainian subsidiary, cover?",
+      "rank": 2
+    },
+    {
+      "id": "cl-cdprojekt-2023-p65",
+      "question": "What were CD PROJEKT S.A.'s standalone sales revenues in 2023?",
+      "rank": null
+    },
+    {
+      "id": "cl-cdprojekt-2023-p63",
+      "question": "How many new games premiered on GOG.COM in 2023?",
+      "rank": 3
+    },
+    {
+      "id": "cl-cdprojekt-2023-p37",
+      "question": "Who became Joint CEOs of CD PROJEKT at the start of 2024?",
+      "rank": 1
+    },
+    {
+      "id": "cl-cdprojekt-2023-p91",
+      "question": "Does CD PROJEKT S.A. have an internal auditor or a dedicated internal audit unit?",
+      "rank": 8
+    },
+    {
+      "id": "cl-cdprojekt-2023-p35",
+      "question": "What share of The Molasses Flood LLC's units did CD PROJEKT hold after the purchase of 31 May 2023?",
+      "rank": 1
+    },
+    {
+      "id": "cl-cdprojekt-2023-p44",
+      "question": "In what year did CD PROJEKT gain the status of a Research and Development Center?",
+      "rank": 1
+    },
+    {
+      "id": "cl-cdprojekt-2024-p82",
+      "question": "What was the value of potential benefits of each CD PROJEKT Management Board member's Incentive Program B entitlements assigned in 2024?",
+      "rank": 11
+    },
+    {
+      "id": "cl-cdprojekt-2024-p114",
+      "question": "What was the CD PROJEKT Group's employee churn rate in 2024?",
+      "rank": 3
+    },
+    {
+      "id": "cl-cdprojekt-2024-p116",
+      "question": "What was the average number of training hours per employee at the CD PROJEKT Group in 2024?",
+      "rank": 11
+    },
+    {
+      "id": "cl-cdprojekt-2024-p130",
+      "question": "What were the CD PROJEKT Group's capital expenditures (CapEx) in 2024 according to its EU Taxonomy disclosure?",
+      "rank": 1
+    },
+    {
+      "id": "cl-kghm-2024-p34",
+      "question": "What long-term copper price did KGHM assume in its 2024 impairment tests?",
+      "rank": null
+    },
+    {
+      "id": "cl-kghm-2024-p36",
+      "question": "What was the carrying amount of KGHM's investment in Zagłębie Lubin S.A. as at 31 December 2023?",
+      "rank": 1
+    },
+    {
+      "id": "cl-kghm-2024-p68",
+      "question": "What was the PLN value of KGHM's USD-denominated bank and investment loans as at 31 December 2024?",
+      "rank": null
+    },
+    {
+      "id": "cl-kghm-2024-p133",
+      "question": "What were KGHM Polska Miedź S.A.'s total assets as at 31 December 2024?",
+      "rank": 7
+    },
+    {
+      "id": "cl-kghm-2024-p36b",
+      "question": "What recoverable amount did KGHM estimate for its investment in KGHM Metraco S.A. in the 2024 impairment test?",
+      "rank": 1
+    },
+    {
+      "id": "cl-pkobp-2024-p60",
+      "question": "What was the total capital ratio of PKO Bank Polski S.A. on a standalone basis at the end of 2024?",
+      "rank": 1
+    },
+    {
+      "id": "cl-pkobp-2024-p67",
+      "question": "What agreement did KREDOBANK S.A. sign with the US International Development Finance Corporation in September 2024?",
+      "rank": 1
+    },
+    {
+      "id": "cl-pkobp-2024-p258",
+      "question": "How many people did the PKO Bank Polski Group hire in 2024?",
+      "rank": null
+    },
+    {
+      "id": "cl-pkobp-2024-p120",
+      "question": "What is the maximum ratio of PKO Bank Polski Management Board members' pay to the average pay of other employees?",
+      "rank": 1
+    },
+    {
+      "id": "cl-pkobp-2024-p29",
+      "question": "What MREL requirement for TREA did the Bank Guarantee Fund set for PKO Bank Polski in November 2024?",
+      "rank": 3
+    },
+    {
+      "id": "gen-cdprojekt-2023-p67",
+      "question": "What was the value of non-current assets of the CD PROJEKT Group as of 31 December 2023?",
+      "rank": null
+    },
+    {
+      "id": "gen-cdprojekt-2023-p89",
+      "question": "Since what year has a Diversity Policy been in force at CD PROJEKT?",
+      "rank": 4
+    },
+    {
+      "id": "gen-cdprojekt-2023-p59",
+      "question": "What percentage of CD PROJEKT RED product sales were accounted for by Cyberpunk products in 2023?",
+      "rank": 6
+    },
+    {
+      "id": "gen-cdprojekt-2023-p112",
+      "question": "What percentage of entitlements under CD PROJEKT's Incentive Program B is conditioned upon the market condition?",
+      "rank": 11
+    },
+    {
+      "id": "gen-cdprojekt-2024-p121",
+      "question": "What was the coefficient of product returns for CD PROJEKT in 2024?",
+      "rank": 10
+    },
+    {
+      "id": "gen-cdprojekt-2024-p83",
+      "question": "What was the gross remuneration paid out to Marcin Iwiński as Chair of the Supervisory Board of CD PROJEKT S.A. for the period from 01.01.2024 to 31.12.2024?",
+      "rank": 1
+    },
+    {
+      "id": "gen-cdprojekt-2024-p61",
+      "question": "In which year was the Risk Management Procedure rolled out at CD PROJEKT S.A.?",
+      "rank": 1
+    },
+    {
+      "id": "gen-kghm-2024-p39",
+      "question": "What was the total finance income of KGHM Polska Miedź S.A. for the period from 1 January 2024 to 31 December 2024?",
+      "rank": null
+    },
+    {
+      "id": "gen-kghm-2024-p44",
+      "question": "What was KGHM Polska Miedź's total of other taxes and charges in 2024?",
+      "rank": null
+    },
+    {
+      "id": "gen-pkobp-2024-p126",
+      "question": "In what year were ESG workshops organised for members of PKO Bank Polski's governing bodies?",
+      "rank": 3
+    },
+    {
+      "id": "gen-pkobp-2024-p247",
+      "question": "What maximum level of Scope 1 and 2 emissions does the PKO Bank Polski Group plan for 2030?",
+      "rank": null
+    }
+  ]
+}

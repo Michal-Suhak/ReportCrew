@@ -22,4 +22,9 @@ A question is a hit at k if one of the top-k retrieved chunks comes from an expe
 
 | Run | Setup | hit@1 | hit@3 | hit@6 | hit@20 | hit@30 | MRR |
 |---|---|---|---|---|---|---|---|
-| `baseline` | vector search only (multilingual-e5-base, 768 dims) | 43% | 62% | 74% | 88% | 93% | 0.56 |
+| `baseline` | pypdf text, vector search only (multilingual-e5-base, 768 dims) | 43% | 62% | 74% | 88% | 93% | 0.56 |
+| `docling` | Docling Markdown (no page headers/footers, tables as Markdown), otherwise as `baseline` | 35% | 60% | 66% | 83% | 85% | 0.48 |
+
+Notes:
+
+- `docling` is worse than `baseline` overall: table chunks are cleaner, but they lost the context that page headers used to give (company, report). Long tables split into chunks without the table title or column headers. Table questions: hit@1 29% → 35%, hit@6 62% → 50%; KGHM hit@6 72% → 33%; CD Projekt 2024 hit@1 6% → 41%.

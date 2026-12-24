@@ -20,6 +20,8 @@ dist/
 
 # Data: PDFs are not committed
 data/*.pdf
+# Docling parse cache (regenerated from the PDFs)
+data/parsed/
 
 # Cache LLM
 .llm_cache/

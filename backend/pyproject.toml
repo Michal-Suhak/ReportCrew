@@ -14,7 +14,6 @@ dependencies = [
     "langchain-mcp-adapters>=0.1",
     "psycopg[binary]>=3.2",
     "pgvector>=0.3",
-    "pypdf>=5.0",
     "langchain>=1.7.1",
     "python-dotenv>=1.2.4",
     "sqlalchemy[asyncio]>=2.0",
@@ -32,6 +31,8 @@ dev = [
     "torch>=2.16.0",
     "langchain-huggingface>=1.3.0",
     "sentence-transformers>=6.3.0",
+    "docling>=2.159.2",
+    "torchvision>=0.29.2",
 ]
 
 [tool.pytest.ini_options]
@@ -41,10 +42,12 @@ pythonpath = ["."]
 [tool.ruff]
 line-length = 100
 
-# PyTorch (dev only, local embeddings) from the CPU-only index: ~200 MB instead of multi-GB
+# PyTorch and torchvision (dev only: local embeddings, Docling) from the CPU-only index;
+# both must come from the same index so their versions match: ~200 MB instead of multi-GB
 # CUDA builds.
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
