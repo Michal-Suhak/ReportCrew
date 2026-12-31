@@ -1,8 +1,9 @@
 """
-Finding the report fragments relevant to a question and putting them into the prompt.
+Finding the report fragments relevant to a question and formatting them for the model.
 
-Before searching, one model call reads the question (``analyze_question``): which companies
-and years it is about, and English keywords for the full-text search. The search then covers
+A search gets a ``QueryAnalysis``: which companies and years the question is about, and English
+keywords for the full-text search. The chat agent fills it in as search tool arguments; the
+eval gets it from one model call per question (``analyze_question``). The search then covers
 only the matching reports:
 
 - companies: hard filter, several companies allowed ("KGHM vs PKO");
@@ -10,21 +11,20 @@ only the matching reports:
   Y+1 has Y as comparative figures, and the report for Y-1 describes events after its
   balance sheet date and plans for Y (e.g. new CEOs "at the start of 2024" are in the 2023
   report). If no report matches the years, only the companies are used;
-- nothing recognised, or the model call fails: the search covers all reports.
+- no companies or years: the search covers all reports.
 
 The search is hybrid: vector search (meaning, paraphrases, other languages) and Postgres
 full-text search (exact words: names, acronyms, figure labels) each return ``POOL``
 candidates, merged by Reciprocal Rank Fusion (``fuse``). The full-text search uses the
-model's keywords, not the question itself: the reports are in English, so Polish words would
-match nothing, and company names or years match hundreds of chunks. Without keywords (the
-model call failed) it falls back to the question's words.
+keywords, not the question itself: the reports are in English, so Polish words would
+match nothing, and company names or years match hundreds of chunks. Without keywords it
+falls back to the question's words.
 
 Finally a reranker (``settings.rerank_model``) reads the question with each of the best
 ``RERANK_CANDIDATES`` chunks and reorders them. It gets the question, not the keywords, and
 each chunk with its context header. If reranking is off or fails, the fused order is kept.
 """
 
-import asyncio
 import logging
 import re
 from collections.abc import Sequence
@@ -65,34 +65,29 @@ class QueryAnalysis(BaseModel):
     )
 
 
-async def retrieve(question: str, k: int = TOP_K) -> list[SearchHit]:
-    """Return the ``k`` chunks most similar to the question, from the reports it is about."""
-    analysis, vector = await asyncio.gather(
-        analyze_question_or_empty(question), llm.embed_query(question)
-    )
-    return await search(question, vector, analysis, k)
-
-
-async def analyze_question_or_empty(question: str) -> QueryAnalysis:
-    """``analyze_question``, or an empty analysis (no filter, question words) on model errors."""
-    try:
-        return await analyze_question(question)
-    except Exception:
-        logger.exception("Could not analyze the question; searching without filter or keywords")
-        return QueryAnalysis()
-
-
 async def analyze_question(question: str) -> QueryAnalysis:
     """Ask the model for the question's known companies, years and English keywords."""
     async with SessionLocal() as session:
         known = await store.companies(session)
-    system = load_prompt("query_analysis").format(companies="\n".join(f"- {c}" for c in known))
+    system = load_prompt("query_analysis").format(companies=company_list(known))
     found = await llm.generate_structured(question, QueryAnalysis, system=system)
-    # The model may answer with a name that is not in the reports; keep known ones only.
+    return known_companies_only(found, known)
+
+
+def company_list(known: Sequence[str]) -> str:
+    return "\n".join(f"- {c}" for c in known)
+
+
+def known_companies_only(analysis: QueryAnalysis, known: Sequence[str]) -> QueryAnalysis:
+    """
+    Keep only companies that have reports, spelled as in the database; dedupe years.
+
+    A model may name a company that is not in the reports or spell it differently.
+    """
     by_lower = {c.lower(): c for c in known}
-    companies = [by_lower[c.lower()] for c in found.companies if c.lower() in by_lower]
+    companies = {by_lower[c.lower()] for c in analysis.companies if c.lower() in by_lower}
     return QueryAnalysis(
-        companies=sorted(set(companies)), years=sorted(set(found.years)), keywords=found.keywords
+        companies=sorted(companies), years=sorted(set(analysis.years)), keywords=analysis.keywords
     )
 
 
@@ -160,12 +155,9 @@ async def matching_documents(session: AsyncSession, analysis: QueryAnalysis) -> 
     return None
 
 
-def build_prompt(question: str, hits: list[SearchHit]) -> str:
-    """Put numbered sources and the question into the user prompt; [n] in answers refers to them."""
-    sources = "\n\n".join(
-        f"[{i}] {hit.filename}, page {hit.page}\n{with_context(hit.title, hit.section, hit.content)}"
-        for i, hit in enumerate(hits, 1)
-    )
-    return load_prompt("chat_user").format(
-        sources=sources or "No sources found.", question=question
+def format_sources(hits: Sequence[SearchHit], numbers: Sequence[int]) -> str:
+    """Numbered passages for the model, each with its file, page and context header."""
+    return "\n\n".join(
+        f"[{n}] {hit.filename}, page {hit.page}\n{with_context(hit.title, hit.section, hit.content)}"
+        for n, hit in zip(numbers, hits, strict=True)
     )

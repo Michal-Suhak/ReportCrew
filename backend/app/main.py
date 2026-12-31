@@ -15,12 +15,12 @@ from sse_starlette.sse import EventSourceResponse
 from app import llm
 from app.config import settings
 from app.db import engine
-from app.prompts import load_prompt
-from app.rag.retrieval import build_prompt, retrieve
+from app.graph.agent import build_graph, initial_state
+from app.rag.store import SearchHit
 
 logger = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = load_prompt("chat_system")
+agent_graph = build_graph()
 
 
 @asynccontextmanager
@@ -68,25 +68,35 @@ def document(filename: str) -> FileResponse:
 @app.post("/api/chat")
 async def chat(req: ChatRequest) -> EventSourceResponse:
     """
-    Answer from the reports, streamed as SSE events.
+    Answer from the reports with the agent (``app.graph.agent``), streamed as SSE events.
 
-    Events: ``sources`` (list of {"id", "filename", "page", "text"}; answers cite them as
-    [id]), then ``token`` ({"text": ...}) for each chunk, then ``done``. If retrieval or the
-    model fails: ``error`` ({"message": ...}).
+    Events: ``sources`` after each search the agent makes, with all sources found so far
+    (list of {"id", "filename", "page", "text"}; answers cite them as [id]); ``token``
+    ({"text": ...}) for each chunk of the answer; then ``done``. ``reset`` means the text
+    sent so far is void: a model call failed mid-stream and was retried, or the model wrote
+    text before searching. If a search or the model fails: ``error`` ({"message": ...}).
     """
 
     async def events():
+        message_id, sent_text = None, False
         try:
-            hits = await retrieve(req.message)
-            sources = [
-                {"id": i, "filename": h.filename, "page": h.page, "text": h.content}
-                for i, h in enumerate(hits, 1)
-            ]
-            yield {"event": "sources", "data": json.dumps(sources)}
-
-            prompt = build_prompt(req.message, hits)
-            async for text in llm.stream(prompt, system=SYSTEM_PROMPT):
-                yield {"event": "token", "data": json.dumps({"text": text})}
+            async for mode, data in agent_graph.astream(
+                initial_state(req.message), stream_mode=["updates", "messages"]
+            ):
+                if mode == "updates" and "tools" in data:
+                    sources = source_list(data["tools"]["sources"])
+                    yield {"event": "sources", "data": json.dumps(sources)}
+                elif mode == "messages":
+                    chunk, metadata = data
+                    if metadata.get("langgraph_node") != "agent":
+                        continue
+                    if chunk.id != message_id:
+                        if sent_text:
+                            yield {"event": "reset", "data": "{}"}
+                        message_id, sent_text = chunk.id, False
+                    if chunk.text:
+                        sent_text = True
+                        yield {"event": "token", "data": json.dumps({"text": chunk.text})}
         except Exception:
             logger.exception("Chat answer failed")
             message = "Could not answer right now. Please try again."
@@ -95,3 +105,10 @@ async def chat(req: ChatRequest) -> EventSourceResponse:
         yield {"event": "done", "data": "{}"}
 
     return EventSourceResponse(events())
+
+
+def source_list(hits: list[SearchHit]) -> list[dict]:
+    return [
+        {"id": i, "filename": h.filename, "page": h.page, "text": h.content}
+        for i, h in enumerate(hits, 1)
+    ]

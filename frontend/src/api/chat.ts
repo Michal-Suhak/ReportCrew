@@ -1,10 +1,14 @@
 import type { Source } from "@/types";
 import { postSse } from "./sse";
 
-/** Events of `/api/chat`: sources first, then answer tokens, then done (or error). */
+/**
+ * Events of `/api/chat`: `sources` after each search (all sources so far), answer `token`s,
+ * then `done` (or `error`). `reset` means the answer restarts: drop the text received so far.
+ */
 export type ChatEvent =
   | { type: "sources"; sources: Source[] }
   | { type: "token"; text: string }
+  | { type: "reset" }
   | { type: "error"; message: string }
   | { type: "done" };
 
@@ -17,6 +21,9 @@ export async function* streamChat(message: string, signal?: AbortSignal): AsyncG
         break;
       case "token":
         yield { type: "token", text: data.text };
+        break;
+      case "reset":
+        yield { type: "reset" };
         break;
       case "error":
         yield { type: "error", message: data.message };

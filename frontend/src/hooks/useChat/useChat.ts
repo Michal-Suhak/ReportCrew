@@ -19,6 +19,7 @@ export function useChat() {
       for await (const ev of streamChat(message)) {
         if (ev.type === "sources") updateLast((m) => ({ ...m, sources: ev.sources }));
         else if (ev.type === "token") updateLast((m) => ({ ...m, text: m.text + ev.text }));
+        else if (ev.type === "reset") updateLast((m) => ({ ...m, text: "" }));
         else if (ev.type === "error") updateLast((m) => ({ ...m, text: ev.message, error: true }));
       }
     } catch {

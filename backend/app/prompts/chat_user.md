@@ -1,5 +1,0 @@
-Sources:
-
-{sources}
-
-Question: {question}

@@ -1,4 +1,1 @@
-"""LangGraph: state, nodes (retriever, data agent, writer, critic), supervisor.
-
-TODO (week 3–4).
-"""
+"""LangGraph agents: ``agent`` (one agent with a report search tool) for now."""

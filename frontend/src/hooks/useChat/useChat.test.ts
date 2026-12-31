@@ -35,6 +35,20 @@ describe("useChat", () => {
     expect(result.current.streaming).toBe(false);
   });
 
+  it("drops the started answer on reset", async () => {
+    replyWith([
+      { type: "token", text: "W 20" },
+      { type: "reset" },
+      { type: "token", text: "W 2024" },
+      { type: "done" },
+    ]);
+    const { result } = renderHook(() => useChat());
+
+    await act(() => result.current.send("Zysk?"));
+
+    expect(result.current.messages[1]).toEqual({ role: "assistant", text: "W 2024" });
+  });
+
   it("shows the server error message", async () => {
     replyWith([{ type: "error", message: "Could not answer right now." }]);
     const { result } = renderHook(() => useChat());

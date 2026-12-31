@@ -5,7 +5,7 @@ import pytest
 from app.rag.chunking import MIN_CHUNK_CHARS, chunk_pages, split_text
 from app.rag.metadata import ReportMeta, parse_filename, with_context
 from app.rag.pdf import clean_text
-from app.rag.retrieval import build_prompt
+from app.rag.retrieval import format_sources
 from app.rag.store import SearchHit
 
 
@@ -93,25 +93,13 @@ def test_parse_filename_rejects_unexpected_names():
         parse_filename("report.pdf")
 
 
-def test_build_prompt_numbers_sources():
+def test_format_sources_numbers_passages_with_context_header():
     hits = [
         SearchHit("a.pdf", 3, "Revenue was PLN 10 m.", 0.1),
-        SearchHit("b.pdf", 7, "Net profit was PLN 2 m.", 0.2),
+        SearchHit("kghm.pdf", 9, "| Total equity | 31 154 |", 0.2, "KGHM 2024", "Equity"),
     ]
-    prompt = build_prompt("What was the revenue?", hits)
 
-    assert "[1] a.pdf, page 3\nRevenue was PLN 10 m." in prompt
-    assert "[2] b.pdf, page 7\nNet profit was PLN 2 m." in prompt
-    assert prompt.endswith("Question: What was the revenue?")
-
-
-def test_build_prompt_adds_context_header_to_sources():
-    hit = SearchHit("kghm.pdf", 9, "| Total equity | 31 154 |", 0.1, "KGHM 2024", "Equity")
-
-    assert "[1] kghm.pdf, page 9\nKGHM 2024\nSection: Equity\n\n| Total equity" in build_prompt(
-        "Equity?", [hit]
+    assert format_sources(hits, [4, 7]) == (
+        "[4] a.pdf, page 3\nRevenue was PLN 10 m.\n\n"
+        "[7] kghm.pdf, page 9\nKGHM 2024\nSection: Equity\n\n| Total equity | 31 154 |"
     )
-
-
-def test_build_prompt_without_sources():
-    assert "No sources found." in build_prompt("Anything?", [])

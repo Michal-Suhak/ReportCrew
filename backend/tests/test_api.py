@@ -2,6 +2,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessageChunk
 
 from app import main
 from app.main import app
@@ -10,17 +11,36 @@ from app.rag.store import SearchHit
 client = TestClient(app)
 
 HITS = [
-    SearchHit("pkobp_2024.pdf", 36, "Net profit amounted to PLN 9,304 million.", 0.1),
-    SearchHit("pkobp_2024.pdf", 37, "Total income amounted to PLN 28,765 million.", 0.2),
+    SearchHit("pkobp_2024.pdf", 36, "Net profit amounted to PLN 9,304 million.", 0.1, chunk_id=1),
+    SearchHit(
+        "pkobp_2024.pdf", 37, "Total income amounted to PLN 28,765 million.", 0.2, chunk_id=2
+    ),
 ]
 
 
-@pytest.fixture(autouse=True)
-def fake_retrieve(monkeypatch):
-    async def retrieve(question):
-        return HITS
+class FakeGraph:
+    """Replays the (mode, data) pairs that ``astream`` of the agent graph yields."""
 
-    monkeypatch.setattr(main, "retrieve", retrieve)
+    def __init__(self, *events, error: Exception | None = None):
+        self.events, self.error = events, error
+
+    async def astream(self, state, stream_mode):
+        for event in self.events:
+            yield event
+        if self.error:
+            raise self.error
+
+
+def token(text: str, message_id: str = "run-1", node: str = "agent"):
+    return ("messages", (AIMessageChunk(content=text, id=message_id), {"langgraph_node": node}))
+
+
+def searched(*hits: SearchHit):
+    return ("updates", {"tools": {"sources": list(hits)}})
+
+
+def use_graph(monkeypatch, graph: FakeGraph) -> None:
+    monkeypatch.setattr(main, "agent_graph", graph)
 
 
 def parse_sse(body: str) -> list[tuple[str, dict]]:
@@ -43,18 +63,20 @@ def test_health():
     assert resp.json() == {"status": "ok"}
 
 
-def test_chat_sends_sources_then_streams_answer(monkeypatch):
-    prompts = []
-
-    async def fake_stream(prompt, system=None):
-        prompts.append(prompt)
-        assert system
-        for chunk in ["9 304 mln PLN", " [1]"]:
-            yield chunk
-
-    monkeypatch.setattr(main.llm, "stream", fake_stream)
+def test_chat_sends_sources_after_each_search_then_streams_answer(monkeypatch):
+    use_graph(
+        monkeypatch,
+        FakeGraph(
+            token("", "run-1"),  # the tool-call message has no text
+            searched(HITS[0]),
+            searched(HITS[0], HITS[1]),
+            token("9 304 mln PLN", "run-2"),
+            token(" [1]", "run-2"),
+        ),
+    )
 
     assert post_chat("Zysk netto PKO BP?") == [
+        ("sources", [{"id": 1, "filename": "pkobp_2024.pdf", "page": 36, "text": HITS[0].content}]),
         (
             "sources",
             [
@@ -66,33 +88,32 @@ def test_chat_sends_sources_then_streams_answer(monkeypatch):
         ("token", {"text": " [1]"}),
         ("done", {}),
     ]
-    # The model sees the numbered sources and the question.
-    assert "[1] pkobp_2024.pdf, page 36" in prompts[0]
-    assert "Zysk netto PKO BP?" in prompts[0]
 
 
-def test_chat_sends_error_event_when_model_fails(monkeypatch):
-    async def failing_stream(prompt, system=None):
-        yield "partial"
-        raise RuntimeError("503")
+def test_chat_resets_the_answer_when_a_model_call_restarts(monkeypatch):
+    # The first call streamed "W 20", failed and was retried as a new message.
+    use_graph(monkeypatch, FakeGraph(token("W 20", "run-1"), token("W 2024", "run-2")))
 
-    monkeypatch.setattr(main.llm, "stream", failing_stream)
+    assert [e for e in post_chat("Zysk?") if e[0] != "done"] == [
+        ("token", {"text": "W 20"}),
+        ("reset", {}),
+        ("token", {"text": "W 2024"}),
+    ]
+
+
+def test_chat_streams_only_the_agent_node(monkeypatch):
+    use_graph(monkeypatch, FakeGraph(token("internal", node="tools"), token("answer")))
+
+    assert ("token", {"text": "internal"}) not in post_chat("hej")
+
+
+def test_chat_sends_error_event_when_the_agent_fails(monkeypatch):
+    use_graph(monkeypatch, FakeGraph(token("partial"), error=ConnectionError("database is down")))
 
     events = post_chat("hej")
-    assert events[1] == ("token", {"text": "partial"})
+    assert events[0] == ("token", {"text": "partial"})
     assert events[-1][0] == "error"
-    assert "503" not in events[-1][1]["message"]
-
-
-def test_chat_sends_error_event_when_retrieval_fails(monkeypatch):
-    async def failing_retrieve(question):
-        raise ConnectionError("database is down")
-
-    monkeypatch.setattr(main, "retrieve", failing_retrieve)
-
-    events = post_chat("hej")
-    assert [name for name, _ in events] == ["error"]
-    assert "database" not in events[0][1]["message"]
+    assert "database" not in events[-1][1]["message"]
 
 
 def test_chat_rejects_empty_message():

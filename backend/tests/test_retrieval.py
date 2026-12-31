@@ -80,21 +80,14 @@ def test_analyze_question_keeps_only_known_companies(monkeypatch):
     assert "- PKO Bank Polski" in seen["system"]
 
 
-def test_retrieve_searches_everything_when_the_model_fails(monkeypatch):
-    async def failing(question):
-        raise RuntimeError("429 quota exceeded")
+def test_known_companies_only_matches_spelling_and_drops_unknown():
+    found = QueryAnalysis(
+        companies=["pko bank polski", "Orlen", "PKO Bank Polski"], years=[2024, 2024]
+    )
 
-    async def embed_query(text):
-        return [0.1]
-
-    async def search(question, vector, analysis, k):
-        return [analysis]
-
-    monkeypatch.setattr(retrieval, "analyze_question", failing)
-    monkeypatch.setattr(retrieval.llm, "embed_query", embed_query)
-    monkeypatch.setattr(retrieval, "search", search)
-
-    assert asyncio.run(retrieval.retrieve("Revenue?")) == [QueryAnalysis()]
+    assert retrieval.known_companies_only(found, ["KGHM Polska Miedź", "PKO Bank Polski"]) == (
+        QueryAnalysis(companies=["PKO Bank Polski"], years=[2024])
+    )
 
 
 def hits(*ids: int) -> list[SearchHit]:
