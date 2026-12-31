@@ -2,7 +2,7 @@
 
 A multi-agent analyst for annual reports of Warsaw Stock Exchange (GPW) companies that answers with source citations.
 
-> Status: work in progress. Done: cited answers from the reports with clickable sources, hybrid retrieval with reranking and a retrieval eval. Next: LangGraph agents.
+> Status: work in progress. Done: cited answers from the reports with clickable sources, hybrid retrieval with reranking and a retrieval eval, a LangGraph agent that plans its searches and remembers the conversation. Next: human approval of the agent's plan, then multiple agents.
 
 ## Stack
 

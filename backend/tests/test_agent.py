@@ -2,10 +2,11 @@ import asyncio
 
 import pytest
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import Field
 
-from app.graph import agent
+from app.graph import agent, memory
 from app.rag.retrieval import QueryAnalysis
 from app.rag.store import SearchHit
 
@@ -62,7 +63,7 @@ def use_model(monkeypatch, *replies: AIMessage) -> FakeModel:
 
 
 def run(question: str) -> dict:
-    return asyncio.run(agent.build_graph().ainvoke(agent.initial_state(question)))
+    return asyncio.run(agent.build_graph().ainvoke(agent.turn_input(question)))
 
 
 def test_comparison_searches_each_company_and_numbers_sources_once(monkeypatch, searches):
@@ -99,7 +100,7 @@ def test_answer_without_search_ends_the_run(monkeypatch, searches):
 
     state = run("Hi")
 
-    assert searches == [] and state["sources"] == []
+    assert searches == [] and state.get("sources", []) == []
 
 
 def test_model_must_answer_after_max_searches(monkeypatch, searches):
@@ -112,3 +113,44 @@ def test_model_must_answer_after_max_searches(monkeypatch, searches):
     # Tools are offered for each search step, but not for the last call.
     assert len(model.with_tools) == agent.MAX_SEARCHES
     assert state["messages"][-1].content == "Answer [1]."
+
+
+def test_conversation_continues_with_saved_messages_and_source_numbers(monkeypatch, searches):
+    model = use_model(
+        monkeypatch,
+        AIMessage("", tool_calls=[search_call("KGHM net profit 2024", "c1")]),
+        AIMessage("KGHM 2 788 [1]."),
+        AIMessage("", tool_calls=[search_call("PKO Bank Polski net profit 2024", "c2")]),
+        AIMessage("PKO 9 304 [3], KGHM 2 788 [1]."),
+    )
+    graph = agent.build_graph(InMemorySaver(serde=memory.SERIALIZER))
+    config = agent.thread_config("t1")
+
+    async def conversation():
+        await graph.ainvoke(agent.turn_input("Zysk netto KGHM 2024?"), config)
+        return await graph.ainvoke(agent.turn_input("A PKO?"), config)
+
+    state = asyncio.run(conversation())
+
+    # The follow-up is asked with the first turn's question, passages and answer.
+    second_turn = model.seen[2]
+    assert [m.content for m in second_turn if isinstance(m, HumanMessage)] == [
+        "Zysk netto KGHM 2024?",
+        "A PKO?",
+    ]
+    assert any(isinstance(m, ToolMessage) and "[1] kghm.pdf" in m.content for m in second_turn)
+    # New passages are numbered after the earlier ones; the saved hits survive serialization.
+    assert state["sources"] == [KGHM, SHARED, PKO]
+    # Searches are counted per turn.
+    assert state["searches"] == 1
+
+
+def test_tool_call_without_result_is_not_sent_to_the_model():
+    question = HumanMessage("KGHM?")
+    failed = AIMessage("", tool_calls=[search_call("KGHM", "c1")])
+    answered = AIMessage("", tool_calls=[search_call("KGHM", "c2")])
+    result = ToolMessage("[1] kghm.pdf, page 9", tool_call_id="c2")
+
+    messages = [question, failed, HumanMessage("KGHM?"), answered, result]
+
+    assert agent.answered_tool_calls(messages) == [question, messages[2], answered, result]

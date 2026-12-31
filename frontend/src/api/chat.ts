@@ -2,7 +2,8 @@ import type { Source } from "@/types";
 import { postSse } from "./sse";
 
 /**
- * Events of `/api/chat`: `sources` after each search (all sources so far), answer `token`s,
+ * Events of `/api/chat`: `sources` after each search (all sources of the conversation so far),
+ * answer `token`s,
  * then `done` (or `error`). `reset` means the answer restarts: drop the text received so far.
  */
 export type ChatEvent =
@@ -12,8 +13,13 @@ export type ChatEvent =
   | { type: "error"; message: string }
   | { type: "done" };
 
-export async function* streamChat(message: string, signal?: AbortSignal): AsyncGenerator<ChatEvent> {
-  for await (const ev of postSse("/api/chat", { message }, signal)) {
+/** Ask `message` in the conversation `threadId`; the backend remembers its earlier turns. */
+export async function* streamChat(
+  message: string,
+  threadId: string,
+  signal?: AbortSignal,
+): AsyncGenerator<ChatEvent> {
+  for await (const ev of postSse("/api/chat", { message, thread_id: threadId }, signal)) {
     const data = JSON.parse(ev.data);
     switch (ev.event) {
       case "sources":

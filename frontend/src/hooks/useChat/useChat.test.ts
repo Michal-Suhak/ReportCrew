@@ -74,4 +74,19 @@ describe("useChat", () => {
     });
     expect(result.current.streaming).toBe(false);
   });
+
+  it("asks follow-ups in the same conversation and starts a new one on request", async () => {
+    replyWith([{ type: "done" }]);
+    const { result } = renderHook(() => useChat());
+
+    await act(() => result.current.send("KGHM net profit 2024?"));
+    await act(() => result.current.send("And PKO?"));
+    act(() => result.current.newConversation());
+    await act(() => result.current.send("CD Projekt?"));
+
+    const threads = vi.mocked(streamChat).mock.calls.map(([, threadId]) => threadId);
+    expect(threads[0]).toBe(threads[1]);
+    expect(threads[2]).not.toBe(threads[0]);
+    expect(result.current.messages[0]).toEqual({ role: "user", text: "CD Projekt?" });
+  });
 });

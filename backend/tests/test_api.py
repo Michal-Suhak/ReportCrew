@@ -23,8 +23,10 @@ class FakeGraph:
 
     def __init__(self, *events, error: Exception | None = None):
         self.events, self.error = events, error
+        self.calls: list[tuple[dict, dict]] = []
 
-    async def astream(self, state, stream_mode):
+    async def astream(self, state, config, stream_mode):
+        self.calls.append((state, config))
         for event in self.events:
             yield event
         if self.error:
@@ -51,8 +53,12 @@ def parse_sse(body: str) -> list[tuple[str, dict]]:
     return events
 
 
+THREAD_ID = "9b2f7c1e-3d4a-4c8e-9f10-2a6b5c7d8e90"
+
+
 def post_chat(message: str) -> list[tuple[str, dict]]:
-    with client.stream("POST", "/api/chat", json={"message": message}) as resp:
+    body = {"message": message, "thread_id": THREAD_ID}
+    with client.stream("POST", "/api/chat", json=body) as resp:
         assert resp.status_code == 200
         return parse_sse("".join(resp.iter_text()))
 
@@ -116,8 +122,27 @@ def test_chat_sends_error_event_when_the_agent_fails(monkeypatch):
     assert "database" not in events[-1][1]["message"]
 
 
-def test_chat_rejects_empty_message():
-    resp = client.post("/api/chat", json={"message": ""})
+def test_chat_continues_the_conversation_of_the_thread(monkeypatch):
+    graph = FakeGraph(token("answer"))
+    use_graph(monkeypatch, graph)
+
+    post_chat("A PKO?")
+
+    [(state, config)] = graph.calls
+    assert state["messages"] == [("user", "A PKO?")]
+    assert config == {"configurable": {"thread_id": THREAD_ID}}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"message": "", "thread_id": THREAD_ID},
+        {"message": "hej"},
+        {"message": "hej", "thread_id": "not-a-uuid"},
+    ],
+)
+def test_chat_rejects_empty_message_or_missing_thread(body):
+    resp = client.post("/api/chat", json=body)
     assert resp.status_code == 422
 
 

@@ -5,6 +5,7 @@ import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from uuid import UUID
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,21 +16,26 @@ from sse_starlette.sse import EventSourceResponse
 from app import llm
 from app.config import settings
 from app.db import engine
-from app.graph.agent import build_graph, initial_state
+from app.graph.agent import build_graph, thread_config, turn_input
+from app.graph.memory import postgres_checkpointer
 from app.rag.store import SearchHit
 
 logger = logging.getLogger(__name__)
 
-agent_graph = build_graph()
+# Compiled at startup, with the Postgres checkpointer (conversation memory).
+agent_graph = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    global agent_graph
     # Local embedding and reranking models take seconds to load; do it at startup, not on the
     # first question.
     await asyncio.to_thread(llm.get_embeddings)
     await asyncio.to_thread(llm.get_reranker)
-    yield
+    async with postgres_checkpointer() as checkpointer:
+        agent_graph = build_graph(checkpointer)
+        yield
     await engine.dispose()
 
 
@@ -45,6 +51,8 @@ app.add_middleware(
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    # One per conversation, made by the client; the agent remembers earlier turns under it.
+    thread_id: UUID
 
 
 @app.get("/api/health")
@@ -70,9 +78,12 @@ async def chat(req: ChatRequest) -> EventSourceResponse:
     """
     Answer from the reports with the agent (``app.graph.agent``), streamed as SSE events.
 
-    Events: ``sources`` after each search the agent makes, with all sources found so far
-    (list of {"id", "filename", "page", "text"}; answers cite them as [id]); ``token``
-    ({"text": ...}) for each chunk of the answer; then ``done``. ``reset`` means the text
+    The answer continues the conversation ``thread_id``: follow-up questions ("and in 2023?")
+    are read with the earlier ones.
+
+    Events: ``sources`` after each search the agent makes, with all sources found so far in
+    the conversation (list of {"id", "filename", "page", "text"}; answers cite them as [id]);
+    ``token`` ({"text": ...}) for each chunk of the answer; then ``done``. ``reset`` means the text
     sent so far is void: a model call failed mid-stream and was retried, or the model wrote
     text before searching. If a search or the model fails: ``error`` ({"message": ...}).
     """
@@ -81,7 +92,9 @@ async def chat(req: ChatRequest) -> EventSourceResponse:
         message_id, sent_text = None, False
         try:
             async for mode, data in agent_graph.astream(
-                initial_state(req.message), stream_mode=["updates", "messages"]
+                turn_input(req.message),
+                thread_config(str(req.thread_id)),
+                stream_mode=["updates", "messages"],
             ):
                 if mode == "updates" and "tools" in data:
                     sources = source_list(data["tools"]["sources"])

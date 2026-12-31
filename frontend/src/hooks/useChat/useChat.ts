@@ -2,8 +2,12 @@ import { useState } from "react";
 import { streamChat } from "@/api/chat";
 import type { Message } from "@/types";
 
-/** Chat history and sending a question; the answer streams into the last message. */
+/**
+ * One conversation: its messages, sending a question (the answer streams into the last
+ * message) and starting a new conversation. The backend keeps the context under `threadId`.
+ */
 export function useChat() {
+  const [threadId, setThreadId] = useState(() => crypto.randomUUID());
   const [messages, setMessages] = useState<Message[]>([]);
   const [streaming, setStreaming] = useState(false);
 
@@ -16,7 +20,7 @@ export function useChat() {
     setMessages((ms) => [...ms, { role: "user", text: message }, { role: "assistant", text: "" }]);
 
     try {
-      for await (const ev of streamChat(message)) {
+      for await (const ev of streamChat(message, threadId)) {
         if (ev.type === "sources") updateLast((m) => ({ ...m, sources: ev.sources }));
         else if (ev.type === "token") updateLast((m) => ({ ...m, text: m.text + ev.text }));
         else if (ev.type === "reset") updateLast((m) => ({ ...m, text: "" }));
@@ -29,5 +33,11 @@ export function useChat() {
     }
   };
 
-  return { messages, streaming, send };
+  const newConversation = () => {
+    if (streaming) return;
+    setThreadId(crypto.randomUUID());
+    setMessages([]);
+  };
+
+  return { messages, streaming, send, newConversation };
 }

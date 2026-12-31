@@ -9,7 +9,7 @@ Multi-agent analyst for annual reports of GPW companies, answering with source c
 - `backend/app/rerankers/` – reranker providers, one module per provider, loaded by name from `RERANK_MODEL` (`huggingface.py`: local cross-encoder, dev-only)
 - `backend/app/config.py` – settings (`.env`, model names, DB URL)
 - `backend/app/prompts/` – prompts as `<name>.md`, loaded with `load_prompt("<name>")`
-- `backend/app/graph/` – LangGraph agents: `agent.py` (one agent with a report search tool; supervisor, writer and critic come later)
+- `backend/app/graph/` – LangGraph agents: `agent.py` (one agent with a report search tool; supervisor, writer and critic come later), `memory.py` (Postgres checkpointer: conversations by `thread_id`; its tables are created by LangGraph, not Alembic)
 - `backend/app/models.py` – SQLAlchemy tables (`documents` with company/year/kind, `chunks` with section and pgvector embeddings)
 - `backend/app/db.py` – async engine and `SessionLocal`
 - `backend/migrations/` – Alembic migrations (`alembic.ini` in `backend/`)
